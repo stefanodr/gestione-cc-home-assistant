@@ -1,3 +1,7 @@
+## 2.1.40
+- IT: Sistemato il grafico dello spazio documenti e la spaziatura della legenda; ampliata la colonna Categoria dell’archivio. Nei Report l’analisi attivo/passivo e le relative descrizioni ora seguono l’inglese selezionato. Ridotta la colonna Conto associato nelle Regole apprese per dare più spazio al testo riconosciuto. Aggiunta la lingua inglese alla versione smartphone con selettore nella Home e formati di date e importi localizzati.
+- EN: Fixed the document storage chart and legend spacing, and widened the Archive Category column. The Reports surplus/deficit analysis and its descriptions now follow the selected English language. Reduced the Linked account column in Learned Rules to give more room to recognized text. Added English to the smartphone version with a language switch on Home and localized date and amount formats.
+
 ## 2.1.39
 - IT: Aggiunto il selettore italiano/inglese per l'interfaccia desktop e tablet e tradotti i contenuti dell'app; la Guida segue la lingua selezionata. Migliorata la leggibilità dei nomi nel Piano dei conti e aggiunto spazio prima dei tag. I nomi lunghi dei documenti ora restano nella propria colonna dell'Archivio documenti.
 - EN: Added an Italian/English selector for the desktop and tablet interface and translated the app content; the User Guide follows the selected language. Improved account name readability in the Chart of Accounts and added spacing before tags. Long document names now stay within their own Document Archive column.

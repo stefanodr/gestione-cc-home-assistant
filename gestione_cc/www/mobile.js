@@ -1,7 +1,9 @@
 'use strict';
 (() => {
  let state=null,periodMode='month',selectedMonth='',activeScreen='overview',hideAmounts=false,csrf='',selectedAccountId='all';
- const $=id=>document.getElementById(id),moneyNumber=new Intl.NumberFormat('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:true}),money={format:value=>{const n=num(value),sign=n<0?'−':'';return sign+moneyNumber.format(Math.abs(n))+' €';}};
+ const $=id=>document.getElementById(id),locale=()=>window.getAppLanguage?.()==='en'?'en-GB':'it-IT',isEnglish=()=>window.getAppLanguage?.()==='en';
+ let moneyNumber=new Intl.NumberFormat(locale(),{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:true});
+ const money={format:value=>moneyNumber.format(num(value))};
  const num=n=>Number.isFinite(Number(n))?Number(n):0;
  const dateKey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
  selectedMonth=dateKey(new Date()).slice(0,7);
@@ -25,7 +27,7 @@
    .filter(t=>t.date>=range.start&&t.date<=range.end&&t.status!=='duplicate'&&t.bankAccountId!=null)
    .map(t=>String(t.bankAccountId)));
   const liquid=state.accounts.filter(a=>isLiquidAccount(a)&&activeAccountIds.has(String(a.id)));
-  picker.innerHTML='<option value="all">Tutti i conti liquidi</option>'+liquid.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.path||a.name||'Conto')+'</option>').join('');
+  picker.innerHTML='<option value="all">'+(isEnglish()?'All liquid accounts':'Tutti i conti liquidi')+'</option>'+liquid.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.path||a.name||'Conto')+'</option>').join('');
   if(selectedAccountId!=='all'&&!liquid.some(a=>String(a.id)===String(selectedAccountId)))selectedAccountId='all';
   picker.value=selectedAccountId;
  }
@@ -34,9 +36,9 @@
   const [y,m]=selectedMonth.split('-').map(Number),today=dateKey(new Date()),currentYear=new Date().getFullYear();
   if(periodMode==='month'){
    const lastDay=new Date(y,m,0).getDate(),monthEnd=y===currentYear&&m===new Date().getMonth()+1?today:y+'-'+String(m).padStart(2,'0')+'-'+String(lastDay).padStart(2,'0');
-   return {start:y+'-'+String(m).padStart(2,'0')+'-01',end:monthEnd,label:new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric'}).format(new Date(y,m-1,1))};
+   return {start:y+'-'+String(m).padStart(2,'0')+'-01',end:monthEnd,label:new Intl.DateTimeFormat(locale(),{month:'long',year:'numeric'}).format(new Date(y,m-1,1))};
   }
-  return {start:y+'-01-01',end:y===currentYear?today:y+'-12-31',label:'Anno '+y};
+  return {start:y+'-01-01',end:y===currentYear?today:y+'-12-31',label:(isEnglish()?'Year ':'Anno ')+y};
  }
  function transactionsIn(range){const f=selectedAccountId;return state.transactions.filter(t=>t.date>=range.start&&t.date<=range.end&&t.status!=='duplicate'&&(f==='all'||!f||String(t.bankAccountId)===String(f)));}
  function flowTotals(rows){let income=0,expense=0;for(const t of rows){if(num(t.amount)>0)income+=num(t.amount);else expense+=Math.abs(num(t.amount));}return{income,expense,net:income-expense};}
@@ -77,43 +79,43 @@
   $('periodPrev').disabled=false;
   setMoney($('balanceValue'),balanceFor(selectedAccountId,cutoff));
   setMoney($('incomeValue'),totals.income);setMoney($('expenseValue'),totals.expense);setMoney($('netValue'),totals.net);
-  $('incomeCompare').textContent='Nel periodo selezionato';$('expenseCompare').textContent='Nel periodo selezionato';
-  $('accountCaption').textContent=selectedAccountId==='all'?'Tutti i conti liquidi':accountName(selectedAccountId);
-  $('asOfCaption').textContent='Aggiornato al '+new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'short',year:'numeric'}).format(new Date(cutoff+'T12:00:00'));
+  $('incomeCompare').textContent=isEnglish()?'For selected period':'Nel periodo selezionato';$('expenseCompare').textContent=isEnglish()?'For selected period':'Nel periodo selezionato';
+  $('accountCaption').textContent=selectedAccountId==='all'?(isEnglish()?'All liquid accounts':'Tutti i conti liquidi'):accountName(selectedAccountId);
+  $('asOfCaption').textContent=(isEnglish()?'Updated on ':'Aggiornato al ')+new Intl.DateTimeFormat(locale(),{day:'2-digit',month:'short',year:'numeric'}).format(new Date(cutoff+'T12:00:00'));
   const max=Math.max(1,totals.income,totals.expense);
-  $('flowBars').innerHTML=[['Entrate',totals.income,'income'],['Uscite',totals.expense,'expense']].map(([label,value,kind])=>'<div class="flow-row"><span>'+label+'</span><div class="flow-track"><div class="flow-fill '+kind+'" style="width:'+Math.max(value?2:0,value/max*100)+'%"></div></div><strong class="money">'+money.format(value)+'</strong></div>').join('');
+  $('flowBars').innerHTML=[[isEnglish()?'Income':'Entrate',totals.income,'income'],[isEnglish()?'Expenses':'Uscite',totals.expense,'expense']].map(([label,value,kind])=>'<div class="flow-row"><span>'+label+'</span><div class="flow-track"><div class="flow-fill '+kind+'" style="width:'+Math.max(value?2:0,value/max*100)+'%"></div></div><strong class="money">'+money.format(value)+'</strong></div>').join('');
   const recent=[...rows].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,5);
-  $('recentTransactions').innerHTML=recent.length?recent.map(transactionHtml).join(''):'<div class="empty">Nessun movimento nel periodo</div>';
+  $('recentTransactions').innerHTML=recent.length?recent.map(transactionHtml).join(''):'<div class="empty">'+(isEnglish()?'No transactions in this period':'Nessun movimento nel periodo')+'</div>';
   renderCategories(rows);renderComparison(totals);renderCharts(rows);renderTransactions(rows);applyPrivacy();
  }
  function transactionHtml(t){
-  const title=t.description||t.payee||t.causale||t.memo||'Movimento';
-  const category=t.counterpartSplits?.length?'Movimento ripartito':accountName(t.counterpartAccountId);
+  const title=t.description||t.payee||t.causale||t.memo||(isEnglish()?'Transaction':'Movimento');
+  const category=t.counterpartSplits?.length?(isEnglish()?'Split transaction':'Movimento ripartito'):accountName(t.counterpartAccountId);
   const sign=num(t.amount)>=0?'+':'−';
-  return '<div class="transaction-row"><div><div class="tx-title">'+esc(title)+'</div><div class="tx-meta">'+esc(t.date||'')+' · '+esc(category)+(t.status==='pending'?' · Da classificare':'')+'</div></div><strong class="money tx-amount '+(num(t.amount)>=0?'amount-in':'amount-out')+'">'+sign+money.format(Math.abs(num(t.amount)))+'</strong></div>';
+  return '<div class="transaction-row"><div><div class="tx-title">'+esc(title)+'</div><div class="tx-meta">'+esc(t.date||'')+' · '+esc(category)+(t.status==='pending'?(isEnglish()?' · Unclassified':' · Da classificare'):'')+'</div></div><strong class="money tx-amount '+(num(t.amount)>=0?'amount-in':'amount-out')+'">'+sign+money.format(Math.abs(num(t.amount)))+'</strong></div>';
  }
  function renderCategories(rows){
   const cats=expenseTotals(rows),total=cats.reduce((s,c)=>s+c.value,0),top=cats.slice(0,12);
-  $('categoryList').innerHTML=top.length?top.map(c=>'<div class="category-item"><div class="category-top"><span>'+esc(c.name)+'</span><strong class="money">'+money.format(c.value)+'</strong></div><span class="category-share">'+(total?Math.round(c.value/total*100):0)+'% delle uscite</span><div class="category-track"><div class="category-fill" style="width:'+(total?c.value/total*100:0)+'%"></div></div></div>').join(''):'<div class="empty">Nessuna spesa categorizzata nel periodo</div>';
+  $('categoryList').innerHTML=top.length?top.map(c=>'<div class="category-item"><div class="category-top"><span>'+esc(c.name)+'</span><strong class="money">'+money.format(c.value)+'</strong></div><span class="category-share">'+(total?Math.round(c.value/total*100):0)+(isEnglish()?'% of expenses':'% delle uscite')+'</span><div class="category-track"><div class="category-fill" style="width:'+(total?c.value/total*100:0)+'%"></div></div></div>').join(''):'<div class="empty">'+(isEnglish()?'No categorized expenses in this period':'Nessuna spesa categorizzata nel periodo')+'</div>';
  }
  function renderComparison(current){
   const previous=previousPeriodRows();
-  $('expenseComparison').innerHTML=previous.map(p=>'<div class="comparison-row"><span>'+p.label+'</span><strong class="money">'+money.format(p.data.expense)+'</strong></div>').join('')||'<div class="empty">Dati di confronto non disponibili</div>';
+  $('expenseComparison').innerHTML=previous.map(p=>'<div class="comparison-row"><span>'+p.label+'</span><strong class="money">'+money.format(p.data.expense)+'</strong></div>').join('')||'<div class="empty">'+(isEnglish()?'Comparison data is unavailable':'Dati di confronto non disponibili')+'</div>';
  }
  function renderTransactions(rows){
   const filter=$('transactionFilter').value;
   const filtered=rows.filter(t=>filter==='all'||(filter==='income'&&num(t.amount)>0)||(filter==='expense'&&num(t.amount)<0)||(filter==='pending'&&t.status==='pending')).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-  $('transactionCount').textContent=filtered.length+' movimenti';
-  $('transactionList').innerHTML=filtered.length?filtered.map(transactionHtml).join(''):'<div class="empty">Nessun movimento corrispondente</div>';
+  $('transactionCount').textContent=filtered.length+' '+(isEnglish()?(filtered.length===1?'transaction':'transactions'):'movimenti');
+  $('transactionList').innerHTML=filtered.length?filtered.map(transactionHtml).join(''):'<div class="empty">'+(isEnglish()?'No matching transactions':'Nessun movimento corrispondente')+'</div>';
  }
  function renderDonut(containerId,items,emptyText){
   const palette=['#278568','#d27b70','#6b83bd','#d4a64d','#8d70b2','#55a5a0','#cb7caa','#8c9a64'];
   const sorted=[...items].sort((a,b)=>b.value-a.value),top=sorted.slice(0,7),other=sorted.slice(7).reduce((sum,item)=>sum+item.value,0);
   if(other>0)top.push({name:'Altre categorie',value:other});
   const total=top.reduce((sum,item)=>sum+item.value,0),el=$(containerId);
-  if(!total){el.innerHTML='<div class="empty">'+emptyText+'</div>';return;}
+  if(!total){const translated=emptyText==='Nessuna spesa categorizzata nel periodo'?'No categorized expenses in this period':emptyText==='Nessuna entrata categorizzata nel periodo'?'No categorized income in this period':emptyText;el.innerHTML='<div class="empty">'+(isEnglish()?translated:emptyText)+'</div>';return;}
   let cursor=0;const stops=top.map((item,index)=>{const from=cursor;cursor+=item.value/total*100;return palette[index%palette.length]+' '+from.toFixed(2)+'% '+cursor.toFixed(2)+'%';}).join(',');
-  el.innerHTML='<div class="donut-layout"><div class="donut" role="img" aria-label="Grafico a torta: '+esc(top.map(item=>item.name+' '+Math.round(item.value/total*100)+'%').join(', '))+'" style="background:conic-gradient('+stops+')"><div class="donut-hole"><strong class="money">'+money.format(total)+'</strong><small>Totale</small></div></div><div class="donut-legend">'+top.map((item,index)=>'<div class="donut-legend-row"><i style="background:'+palette[index%palette.length]+'"></i><span>'+esc(item.name)+'</span><strong class="money">'+money.format(item.value)+'</strong><small>'+(item.value/total*100).toFixed(1).replace('.',',')+'%</small></div>').join('')+'</div></div>';
+  el.innerHTML='<div class="donut-layout"><div class="donut" role="img" aria-label="'+(isEnglish()?'Pie chart: ':'Grafico a torta: ')+esc(top.map(item=>item.name+' '+Math.round(item.value/total*100)+'%').join(', '))+'" style="background:conic-gradient('+stops+')"><div class="donut-hole"><strong class="money">'+money.format(total)+'</strong><small>'+(isEnglish()?'Total':'Totale')+'</small></div></div><div class="donut-legend">'+top.map((item,index)=>'<div class="donut-legend-row"><i style="background:'+palette[index%palette.length]+'"></i><span>'+esc(item.name)+'</span><strong class="money">'+money.format(item.value)+'</strong><small>'+new Intl.NumberFormat(locale(),{minimumFractionDigits:1,maximumFractionDigits:1}).format(item.value/total*100)+'%</small></div>').join('')+'</div></div>';
  }
  function renderCharts(rows){
   const [year,month]=selectedMonth.split('-').map(Number);
@@ -123,7 +125,7 @@
    // Match the annual total: completed historical months, current month through today, and no future months.
    const end=key>today.slice(0,7)?key+'-00':key===today.slice(0,7)?today:key+'-'+String(last).padStart(2,'0');
    const totals=flowTotals(transactionsIn({start:key+'-01',end}));
-   return{label:new Intl.DateTimeFormat('it-IT',{month:'short'}).format(date).replace('.',''),key,...totals};
+   return{label:new Intl.DateTimeFormat(locale(),{month:'short'}).format(date).replace('.',''),key,...totals};
   });
   const maxFlow=Math.max(1,...series.map(x=>Math.max(x.income,x.expense)));
   $('trendChart').innerHTML=series.map(x=>'<div class="trend-row"><span class="trend-month">'+esc(x.label)+'</span><div class="trend-bars"><div class="trend-track"><div class="trend-fill income" style="width:'+(x.income/maxFlow*100)+'%"></div></div><div class="trend-track"><div class="trend-fill expense" style="width:'+(x.expense/maxFlow*100)+'%"></div></div></div><div class="trend-values"><span class="money">'+money.format(x.income)+'</span><span class="money">'+money.format(x.expense)+'</span></div></div>').join('');
@@ -132,7 +134,7 @@
   renderDonut('expenseDonut',expenseTotals(rows),'Nessuna spesa categorizzata nel periodo');
   renderDonut('incomeDonut',incomeTotals(rows),'Nessuna entrata categorizzata nel periodo');
  }
- function applyPrivacy(){document.querySelectorAll('.money').forEach(el=>el.classList.toggle('masked',hideAmounts));$('privacyButton').textContent=hideAmounts?'◎':'◉';$('privacyButton').setAttribute('aria-label',hideAmounts?'Mostra importi':'Nascondi importi');}
+ function applyPrivacy(){document.querySelectorAll('.money').forEach(el=>el.classList.toggle('masked',hideAmounts));$('privacyButton').textContent=hideAmounts?'◎':'◉';$('privacyButton').setAttribute('aria-label',isEnglish()?(hideAmounts?'Show amounts':'Hide amounts'):(hideAmounts?'Mostra importi':'Nascondi importi'));}
  function setScreen(name){activeScreen=name;document.querySelectorAll('.screen').forEach(el=>el.classList.toggle('active',el.id==='screen-'+name));document.querySelectorAll('.bottom-item').forEach(el=>el.classList.toggle('active',el.dataset.screen===name));window.scrollTo({top:0,behavior:'smooth'});}
  function setPeriod(mode){periodMode=mode;document.querySelectorAll('.period-tab').forEach(el=>el.classList.toggle('active',el.dataset.period===mode));render();}
  function shiftPeriod(delta){const [y,m]=selectedMonth.split('-').map(Number),d=new Date(y,m-1+(periodMode==='year'?delta*12:delta),1);selectedMonth=dateKey(d).slice(0,7);if(selectedMonth>dateKey(new Date()).slice(0,7))selectedMonth=dateKey(new Date()).slice(0,7);render();}
@@ -159,5 +161,6 @@
    render();
   }catch(e){$('mobileLoading').hidden=true;$('mobileError').hidden=false;$('mobileErrorText').textContent=e.message||String(e);}
  }
+ window.addEventListener('app-language-change',()=>{moneyNumber=new Intl.NumberFormat(locale(),{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:true});if(state)render();});
  document.addEventListener('DOMContentLoaded',init);
 })();

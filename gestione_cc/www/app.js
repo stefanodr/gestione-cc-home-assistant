@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '2.1.39';
+  const APP_VERSION = '2.1.40';
   const GNUCASH_ACCOUNT_TYPES = Object.freeze(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','INCOME','EXPENSE','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
   const isGnuCashAccountType = type => GNUCASH_ACCOUNT_TYPES.includes(String(type || '').toUpperCase());
   let appLanguage = window.getAppLanguage?.() === 'en' ? 'en' : 'it';
@@ -2416,7 +2416,9 @@
     finally{if(button)button.disabled=false;}
   }
   function renderDocumentStorageChart(categoryBytes,totalBytes) {
-    const names={fattura:'Fattura',f24:'F24',bollettino:'Bollettino',contabile:'Contabile',estratto_conto:'Estratto conto',documento:'Documento',altro:'Altro'};
+    const names=appLanguage==='en'
+      ? {fattura:'Invoice',f24:'F24',bollettino:'Payment slip',contabile:'Receipt',estratto_conto:'Bank statement',documento:'Document',altro:'Other'}
+      : {fattura:'Fattura',f24:'F24',bollettino:'Bollettino',contabile:'Contabile',estratto_conto:'Estratto conto',documento:'Documento',altro:'Altro'};
     const colors={fattura:'#3d8f82',f24:'#4f78b8',bollettino:'#d49a45',contabile:'#8c70b5',estratto_conto:'#438eb0',documento:'#c47770',altro:'#9aa7a3'};
     const entries=Object.entries(names).map(([key,label])=>({key,label,bytes:Math.max(0,Number(categoryBytes[key]||0))}));
     const total=Math.max(0,totalBytes),limit=100*1024*1024;
@@ -2436,14 +2438,14 @@
     const donut=$('#documentStorageDonut');
     if(donut){
       donut.style.background='conic-gradient('+(segments.length?segments.join(','):'#e9efed 0% 100%')+')';
-      donut.setAttribute('aria-label',(total/1024/1024).toFixed(2)+' MB utilizzati su 100 MB');
+      donut.setAttribute('aria-label',appLanguage==='en'?(total/1024/1024).toFixed(2)+' MB used out of 100 MB':(total/1024/1024).toFixed(2)+' MB utilizzati su 100 MB');
     }
     const capacity=$('#documentStorageCapacity');if(capacity)capacity.textContent=(total/1024/1024).toFixed(2)+' / 100 MB';
     const legend=$('#documentStorageLegend');
     if(legend){
       const format=bytes=>(bytes/1024/1024).toFixed(2)+' MB';
       legend.innerHTML=entries.map(item=>'<span class="document-storage-legend-item"><i style="--document-color:'+colors[item.key]+'"></i><span>'+safeText(item.label)+'</span><strong>'+format(item.bytes)+'</strong></span>').join('')
-        +'<span class="document-storage-legend-item document-storage-free"><i></i><span>'+(total>limit?'Oltre soglia':'Disponibile')+'</span><strong>'+format(Math.max(0,limit-total))+'</strong></span>';
+        +'<span class="document-storage-legend-item document-storage-free"><i></i><span>'+(appLanguage==='en'?(total>limit?'Over limit':'Available'):(total>limit?'Oltre soglia':'Disponibile'))+'</span><strong>'+format(Math.max(0,limit-total))+'</strong></span>';
     }
   }
   async function searchDocuments(resetPage = false) {
@@ -2663,14 +2665,22 @@
     $('#reportNet').className = current.net >= 0 ? 'amount-in' : 'amount-out';
     $('#reportTransfers').textContent = euro.format(current.transfers);
     const accountHeading = state.reportAccountId === 'all' ? 'Tutti i conti liquidi' : accountReportLabelById(state.reportAccountId);
-    $('#reportNameCode').textContent = `Attività: ${accountHeading} · Nome del report: ${reportFilenameCode()}`;
+    $('#reportNameCode').textContent = appLanguage === 'en'
+      ? `Account: ${accountHeading} · Report name: ${reportFilenameCode()}`
+      : `Attività: ${accountHeading} · Nome del report: ${reportFilenameCode()}`;
     renderComparisonTable('#reportComparisonBody', comparisons);
-    const periodNotes = { monthly: 'Confronto con lo stesso mese dei tre anni precedenti.', quarterly: 'Confronto con lo stesso trimestre dei tre anni precedenti.', halfyearly: 'Confronto con lo stesso semestre dei tre anni precedenti.', annual: 'Confronto con gli stessi mesi degli anni precedenti.' };
+    const periodNotes = appLanguage === 'en'
+      ? { monthly: 'Compared with the same month in the previous three years.', quarterly: 'Compared with the same quarter in the previous three years.', halfyearly: 'Compared with the same half-year in the previous three years.', annual: 'Compared with the same months in previous years.' }
+      : { monthly: 'Confronto con lo stesso mese dei tre anni precedenti.', quarterly: 'Confronto con lo stesso trimestre dei tre anni precedenti.', halfyearly: 'Confronto con lo stesso semestre dei tre anni precedenti.', annual: 'Confronto con gli stessi mesi degli anni precedenti.' };
     const periodNote = periodNotes[reportMode] || periodNotes.monthly;
     const accountNote = state.reportAccountId === 'all' ? 'Tutti i conti liquidi' : accountReportLabelById(state.reportAccountId);
     const transactionCount = comparisons[0].tx.length;
-    const txNote = transactionCount ? `${transactionCount} movimenti nel periodo.` : 'Nessun movimento nel periodo selezionato: prova un altro mese o Tutti i conti liquidi.';
-    $('#reportComparisonNote').textContent = `${periodNote} Conto: ${accountNote}. ${txNote}`;
+    const txNote = transactionCount
+      ? (appLanguage === 'en' ? `${transactionCount} transactions in the period.` : `${transactionCount} movimenti nel periodo.`)
+      : (appLanguage === 'en' ? 'No transactions in the selected period. Try another month or select all liquid accounts.' : 'Nessun movimento nel periodo selezionato: prova un altro mese o Tutti i conti liquidi.');
+    $('#reportComparisonNote').textContent = appLanguage === 'en'
+      ? `${periodNote} Account: ${accountNote}. ${txNote}`
+      : `${periodNote} Conto: ${accountNote}. ${txNote}`;
     renderCategoryComparison(comparisons);
     renderReportAssessment(comparisons);
   }
@@ -2717,28 +2727,36 @@
     const current = comparisons[0].data, previous = comparisons[1].data;
     const active = current.net > 0.005, passive = current.net < -0.005;
     const badge = $('#reportVerdictBadge');
-    $('#reportVerdict').textContent = active ? 'Periodo ATTIVO' : passive ? 'Periodo PASSIVO' : 'Periodo IN PAREGGIO';
+    $('#reportVerdict').textContent = appLanguage === 'en'
+      ? (active ? 'Surplus period' : passive ? 'Deficit period' : 'Break-even period')
+      : (active ? 'Periodo ATTIVO' : passive ? 'Periodo PASSIVO' : 'Periodo IN PAREGGIO');
     $('#reportVerdict').className = active ? 'amount-in' : passive ? 'amount-out' : '';
-    badge.textContent = active ? 'ATTIVO' : passive ? 'PASSIVO' : 'IN PAREGGIO';
+    badge.textContent = appLanguage === 'en' ? (active ? 'SURPLUS' : passive ? 'DEFICIT' : 'BREAK-EVEN') : (active ? 'ATTIVO' : passive ? 'PASSIVO' : 'IN PAREGGIO');
     badge.className = `report-verdict-badge ${active ? 'verdict-positive' : passive ? 'verdict-negative' : 'verdict-even'}`;
     const periodLabel = reportPeriodLabel();
-    $('#reportVerdictNote').textContent = `${periodLabel}: saldo netto dei movimenti sul conto selezionato.`;
+    $('#reportVerdictNote').textContent = appLanguage === 'en'
+      ? `${periodLabel}: net transaction balance for the selected account.`
+      : `${periodLabel}: saldo netto dei movimenti sul conto selezionato.`;
     const incomeDelta = current.income - previous.income;
     const expenseDelta = current.expense - previous.expense;
     const netDelta = current.net - previous.net;
-    $('#reportIncomeDelta').textContent = `${signedEuro(incomeDelta)} rispetto a ${comparisons[1].year}`;
+    $('#reportIncomeDelta').textContent = appLanguage === 'en' ? `${signedEuro(incomeDelta)} compared with ${comparisons[1].year}` : `${signedEuro(incomeDelta)} rispetto a ${comparisons[1].year}`;
     $('#reportIncomeDelta').className = incomeDelta < 0 ? 'amount-out' : 'report-value-positive';
-    $('#reportExpenseDelta').textContent = `${signedEuro(expenseDelta)} rispetto a ${comparisons[1].year}`;
+    $('#reportExpenseDelta').textContent = appLanguage === 'en' ? `${signedEuro(expenseDelta)} compared with ${comparisons[1].year}` : `${signedEuro(expenseDelta)} rispetto a ${comparisons[1].year}`;
     $('#reportExpenseDelta').className = expenseDelta < 0 ? 'amount-out' : 'report-value-positive';
-    $('#reportNetDelta').textContent = `${signedEuro(netDelta)} rispetto a ${comparisons[1].year}`;
+    $('#reportNetDelta').textContent = appLanguage === 'en' ? `${signedEuro(netDelta)} compared with ${comparisons[1].year}` : `${signedEuro(netDelta)} rispetto a ${comparisons[1].year}`;
     $('#reportNetDelta').className = netDelta < 0 ? 'amount-out' : 'report-value-positive';
     const deviations = reportDeviationRows(comparisons);
     const averageDeviations = deviations.filter(row => row.delta >= 0.01).sort((a, b) => b.delta - a.delta);
-    $('#reportTopExpenses').innerHTML = averageDeviations.length ? averageDeviations.slice(0, 5).map((row, i) => `<div class="report-top-expense"><span class="report-rank">${i + 1}</span><span class="report-expense-name">${safeText(row.name)}</span><strong class="${row.delta < 0 ? 'amount-out' : 'amount-in'}">${row.delta > 0 ? '+' : '−'}${euro.format(Math.abs(row.delta))} (${row.percent === null ? 'n.d.' : `${row.percent > 0 ? '+' : ''}${row.percent.toFixed(0)}%`})</strong></div>`).join('') : '<div class="empty-inline">Non ci sono spese classificate sufficienti per calcolare uno scostamento dalla media.</div>';
+    $('#reportTopExpenses').innerHTML = averageDeviations.length ? averageDeviations.slice(0, 5).map((row, i) => `<div class="report-top-expense"><span class="report-rank">${i + 1}</span><span class="report-expense-name">${safeText(row.name)}</span><strong class="${row.delta < 0 ? 'amount-out' : 'amount-in'}">${row.delta > 0 ? '+' : '−'}${euro.format(Math.abs(row.delta))} (${row.percent === null ? 'n.d.' : `${row.percent > 0 ? '+' : ''}${row.percent.toFixed(0)}%`})</strong></div>`).join('') : (appLanguage === 'en' ? '<div class="empty-inline">There are not enough classified expenses to calculate a deviation from the average.</div>' : '<div class="empty-inline">Non ci sono spese classificate sufficienti per calcolare uno scostamento dalla media.</div>');
     const unclassifiedTotal = comparisons[0].tx.filter(reportExpenseIsUnclassified).reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
     const largest = averageDeviations[0];
-    const deviationNote = largest ? `${largest.name} è ${largest.delta >= 0 ? 'sopra' : 'sotto'} la media dei periodi precedenti dello stesso anno di ${euro.format(Math.abs(largest.delta))}${largest.percent === null ? '' : ` (${Math.abs(largest.percent).toFixed(0)}%)`}.` : 'Non emergono spese superiori alla media degli altri periodi disponibili dello stesso anno.';
-    $('#reportAssessmentText').textContent = `${active ? 'ATTIVO: le entrate superano le uscite' : passive ? 'PASSIVO: le uscite superano le entrate' : 'IN PAREGGIO: entrate e uscite si equivalgono'} di ${euro.format(Math.abs(current.net))}. ${deviationNote}${unclassifiedTotal ? ` Sono inoltre presenti ${euro.format(unclassifiedTotal)} di uscite da classificare.` : ''} I trasferimenti tra conti sono esclusi dall’analisi delle spese.`;
+    const deviationNote = appLanguage === 'en'
+      ? (largest ? `${largest.name} is ${largest.delta >= 0 ? 'above' : 'below'} the average for other periods in the same year by ${euro.format(Math.abs(largest.delta))}${largest.percent === null ? '' : ` (${Math.abs(largest.percent).toFixed(0)}%)`}.` : 'No expenses exceed the average of the other available periods in the same year.')
+      : (largest ? `${largest.name} è ${largest.delta >= 0 ? 'sopra' : 'sotto'} la media dei periodi precedenti dello stesso anno di ${euro.format(Math.abs(largest.delta))}${largest.percent === null ? '' : ` (${Math.abs(largest.percent).toFixed(0)}%)`}.` : 'Non emergono spese superiori alla media degli altri periodi disponibili dello stesso anno.');
+    $('#reportAssessmentText').textContent = appLanguage === 'en'
+      ? `${active ? 'SURPLUS: income exceeds expenses' : passive ? 'DEFICIT: expenses exceed income' : 'BREAK-EVEN: income and expenses are equal'} by ${euro.format(Math.abs(current.net))}. ${deviationNote}${unclassifiedTotal ? ` There are also ${euro.format(unclassifiedTotal)} in expenses to classify.` : ''} Transfers between accounts are excluded from the expense analysis.`
+      : `${active ? 'ATTIVO: le entrate superano le uscite' : passive ? 'PASSIVO: le uscite superano le entrate' : 'IN PAREGGIO: entrate e uscite si equivalgono'} di ${euro.format(Math.abs(current.net))}. ${deviationNote}${unclassifiedTotal ? ` Sono inoltre presenti ${euro.format(unclassifiedTotal)} di uscite da classificare.` : ''} I trasferimenti tra conti sono esclusi dall’analisi delle spese.`;
   }
   function signedEuro(value) { return `${value > 0 ? '+' : value < 0 ? '−' : ''}${euro.format(Math.abs(value))}`; }
   function economicExpenseAmount(tx) {

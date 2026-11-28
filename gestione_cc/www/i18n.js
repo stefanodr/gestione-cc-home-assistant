@@ -8,7 +8,8 @@
     'Previsioni': 'Forecast', 'Report': 'Reports', 'Piano dei conti': 'Chart of accounts', 'Regole apprese': 'Learned rules',
     'Impostazioni': 'Settings', 'Guida all’utilizzo': 'User guide', 'Archivio centralizzato': 'Central archive',
     'server domestico · accesso autenticato': 'Home server · authenticated access', 'MANUALE OPERATIVO': 'USER GUIDE',
-    'Nascondi importi per privacy': 'Hide amounts for privacy', 'Nascondi importi': 'Hide amounts', 'Lingua del programma': 'Application language',
+    'Nascondi importi per privacy': 'Hide amounts for privacy', 'Nascondi importi': 'Hide amounts', 'Lingua': 'Language', 'Lingua del programma': 'Application language',
+    'Consultazione personale': 'Personal account overview',
     'Importa GnuCash': 'Import GnuCash', 'Importa movimenti': 'Import transactions', 'Esporta archivio locale': 'Export local archive',
     'Termina la sessione protetta': 'End the secure session', 'Esci': 'Log out', 'Finanze personali': 'Personal finance',
     'GESTIONE DEL CONTO': 'ACCOUNT OVERVIEW', 'Entrate, uscite e andamento dei tuoi conti in un colpo d’occhio.': 'Review income, expenses and account trends at a glance.',
@@ -175,7 +176,15 @@
     'Tutto': 'All', 'Tutte': 'All', 'Attiva': 'Active', 'Non attivo': 'Inactive', 'Conferma': 'Confirm', 'Ignora': 'Ignore', 'Escludi': 'Exclude',
     'Nuovo token': 'New token', 'Aggiorna': 'Refresh', 'Scarica': 'Download', 'Carica': 'Upload', 'Ricalcola': 'Recalculate', 'Salva riparto': 'Save split',
     'Salva correzioni': 'Save corrections', 'PDF estratto conto': 'Statement PDF', 'Excel estratto conto': 'Statement Excel', 'Stampa PDF': 'Print PDF',
-    'Il server non ha restituito il database.': 'The server did not return the database.', 'Archivio aggiornato': 'Archive updated', 'Stato aggiornato': 'Status updated'
+    'Il server non ha restituito il database.': 'The server did not return the database.', 'Archivio aggiornato': 'Archive updated', 'Stato aggiornato': 'Status updated',
+    'ⓘ L’archivio documenti ha raggiunto 100 MB. È un avviso: puoi continuare a caricare allegati.': 'ⓘ The document archive has reached 100 MB. This is a notice; you can continue uploading attachments.',
+    'ⓘ L\'archivio documenti ha raggiunto 100 MB. È un avviso: puoi continuare a caricare allegati.': 'ⓘ The document archive has reached 100 MB. This is a notice; you can continue uploading attachments.',
+    'Seleziona tutti i conti liquidi oppure uno o più conti. La selezione viene salvata nell’archivio.': 'Select all liquid accounts or one or more accounts. Your selection is saved in the archive.',
+    'Copialo subito nella configurazione dell’integrazione Home Assistant. Non sarà possibile visualizzarlo nuovamente: se lo perdi, dovrai generarne uno nuovo.': 'Copy it now into the Home Assistant integration settings. It cannot be viewed again; if lost, you will need to generate a new one.',
+    'Inserisci il percorso del conto. Se il conto padre è già presente, verrà collegato automaticamente.': 'Enter the account path. If the parent account already exists, it will be linked automatically.',
+    'Associazioni costruite dalle tue conferme e, se importato, dalla cronologia GnuCash locale.': 'Associations learned from your confirmations and, if imported, from your local GnuCash history.',
+    'Le regole si formeranno con l’uso': 'Rules will be learned as you use the app',
+    'Conferma il conto suggerito su un movimento per iniziare.': 'Confirm a suggested account on a transaction to get started.'
   };
 
   const originalText = new WeakMap();
@@ -196,9 +205,9 @@
       for (const [pattern, replacement] of prefixes) {
         if (pattern.test(trimmed)) return original.replace(trimmed, trimmed.replace(pattern, replacement));
       }
-      const count = trimmed.match(/^(\d+) (movimenti|conti|capitoli trovati)$/i);
+      const count = trimmed.match(/^(\d+) (movimenti|conti|documenti trovati|documenti|capitoli trovati)$/i);
       if (count) {
-        const word = count[2].toLowerCase() === 'movimenti' ? 'transactions' : count[2].toLowerCase() === 'conti' ? 'accounts' : 'chapters found';
+        const word = ({ movimenti: 'transactions', conti: 'accounts', 'documenti trovati': 'documents found', documenti: 'documents', 'capitoli trovati': 'chapters found' })[count[2].toLowerCase()];
         return original.replace(trimmed, `${count[1]} ${word}`);
       }
       const statusCount = trimmed.match(/^(\d+) (da rivedere|regole|selezionati|allegati)$/i);
