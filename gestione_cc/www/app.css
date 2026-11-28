@@ -223,7 +223,8 @@ body[data-hide-amounts="true"] canvas{opacity:0!important}
 .documents-table td{overflow:hidden}
 .documents-table .document-name{display:block;max-width:100%;font-weight:650;color:#344a46;white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.35}
 .documents-table .document-excerpt{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.documents-table .document-category-select{width:100%;min-width:0;max-width:none;padding-left:7px;padding-right:23px;font-size:10px}
+.documents-table .document-category-select{width:100%;min-width:0;max-width:none;min-height:36px;border:1px solid #dce5e2;border-radius:7px;background:#fff;padding:8px 24px 8px 10px;color:#344945;font-size:11px;outline:none}
+.documents-table .document-category-select:focus{border-color:#a8c9bd;outline:2px solid #c7e4dd}
 .documents-table td:last-child{white-space:normal}
 .documents-table td:last-child .row-action{padding:3px 2px}
 
@@ -604,6 +605,7 @@ body[data-hide-amounts="true"] canvas{opacity:0!important}
 #view-rules .rules-table th:nth-child(4),#view-rules .rules-table td:nth-child(4){width:8%;}
 #view-rules .rules-table th:nth-child(5),#view-rules .rules-table td:nth-child(5){width:6%;}
 #view-rules .rules-table td:first-child{white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.4;}
+#view-rules .rules-table .name-primary{display:block;width:100%;max-width:none;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:normal;line-height:1.4;}
 #view-documents .documents-upload-row{
   display:flex;justify-content:space-between;align-items:center;gap:16px;
   margin-top:16px;padding-top:14px;border-top:1px solid var(--line);
