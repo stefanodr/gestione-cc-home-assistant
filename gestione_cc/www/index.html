@@ -9,11 +9,12 @@
   <link rel="apple-touch-icon" sizes="192x192" href="/app-icon-192.png?v=2.0.0">
   <link rel="manifest" href="/manifest.webmanifest?v=2.0.0">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="app.css?v=2.1.36">
+  <link rel="stylesheet" href="app.css?v=2.1.39">
+  <script src="i18n.js?v=2.1.39" defer></script>
   <script src="vendor/jszip.min.js" defer></script>
   <script src="financial-engine.js" defer></script>
-  <script src="app.js?v=2.1.38" defer></script>
-  <script src="guide.js?v=2.1.38" defer></script>
+  <script src="app.js?v=2.1.39" defer></script>
+  <script src="guide.js?v=2.1.39" defer></script>
 </head>
 <body>
   <div id="appLoading" class="app-loading" role="status" aria-live="polite">
@@ -53,6 +54,10 @@
         <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Apri menu" aria-expanded="false" title="Apri menu">☰</button>
         <div class="breadcrumbs"><span>Finanze personali</span><span class="crumb-sep">/</span><strong id="currentSection">Panoramica</strong></div>
         <div class="top-actions">
+          <div class="language-toggle" role="group" aria-label="Lingua del programma" title="Lingua del programma">
+            <button type="button" class="language-option" data-app-language="it" aria-pressed="true">Italiano</button>
+            <button type="button" class="language-option" data-app-language="en" aria-pressed="false">English</button>
+          </div>
           <label class="privacy-toggle" for="privacyToggle"><span>Nascondi importi per privacy</span><input id="privacyToggle" type="checkbox" role="switch" aria-label="Nascondi importi"><span class="privacy-switch-track" aria-hidden="true"><span></span></span></label>
           <button class="button button-quiet" id="importGnucash"><span>＋</span> Importa GnuCash</button>
           <button class="button button-primary" id="importBank"><span>＋</span> Importa movimenti</button>
@@ -140,7 +145,7 @@
           <div class="documents-upload-row"><div><strong>Documento non collegato a un movimento</strong><small>Carica qui fatture, estratti conto, contabili o altri documenti autonomi.</small></div><button class="button button-primary" id="uploadStandaloneDocument" type="button">＋ Carica documento</button><input id="standaloneDocumentPicker" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden></div>
         </article>
         <p id="documentStorageWarning" class="inline-note hidden">ⓘ L'archivio documenti ha raggiunto 100 MB. È un avviso: puoi continuare a caricare allegati.</p>
-        <article class="panel table-panel"><div class="panel-heading" style="padding:16px 18px"><h2 id="documentResultCount">Caricamento archivio…</h2><span class="panel-subtitle" id="documentStorageTotal"></span></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Documento</th><th>Categoria</th><th>Fornitore / ente</th><th>Importo rilevato</th><th>Data documento</th><th>Numero documento</th><th>Stato OCR</th><th></th></tr></thead><tbody id="documentsBody"></tbody></table></div></article>
+        <article class="panel table-panel"><div class="panel-heading" style="padding:16px 18px"><h2 id="documentResultCount">Caricamento archivio…</h2><span class="panel-subtitle" id="documentStorageTotal"></span></div><div class="table-scroll"><table class="data-table documents-table"><thead><tr><th>Documento</th><th>Categoria</th><th>Fornitore / ente</th><th>Importo rilevato</th><th>Data documento</th><th>Numero documento</th><th>Stato OCR</th><th></th></tr></thead><tbody id="documentsBody"></tbody></table></div></article>
         <div class="pagination-bar"><span id="documentPageStatus">—</span><div><button class="row-action" id="documentPrev">‹ Precedenti</button><button class="row-action" id="documentNext">Successivi ›</button></div></div>
         <p class="panel-footnote">La classificazione e i metadati sono suggerimenti estratti automaticamente; controllali sul documento originale.</p>
       </section>
@@ -210,7 +215,7 @@
       </section>
 
       <section class="content-view" id="view-guide">
-        <div class="page-heading"><div><p class="eyebrow">MANUALE OPERATIVO</p><h1 data-guide-label="title">Guida all’utilizzo</h1><p class="subtitle" data-guide-label="intro">Consulta la guida completa oppure cerca un argomento specifico.</p></div><label class="guide-language-label"><span data-guide-label="language">Lingua guida</span><select id="guideLanguage" aria-label="Lingua della guida"><option value="it">Italiano</option><option value="en">English</option></select></label></div>
+        <div class="page-heading"><div><p class="eyebrow">MANUALE OPERATIVO</p><h1 data-guide-label="title">Guida all’utilizzo</h1><p class="subtitle" data-guide-label="intro">Consulta la guida completa oppure cerca un argomento specifico.</p></div></div>
         <article class="panel guide-panel" id="usageGuide">
           <form id="guideSearchForm" class="guide-tools">
             <div class="guide-search"><label for="guideSearch" class="guide-search-icon" aria-label="Cerca">⌕</label><input id="guideSearch" type="search" placeholder="Cerca un argomento o una funzione…" autocomplete="off"><button type="button" id="guideSearchClear" aria-label="Cancella ricerca">×</button></div>

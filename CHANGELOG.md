@@ -1,6 +1,10 @@
+## 2.1.39
+- IT: Aggiunto il selettore italiano/inglese per l'interfaccia desktop e tablet e tradotti i contenuti dell'app; la Guida segue la lingua selezionata. Migliorata la leggibilità dei nomi nel Piano dei conti e aggiunto spazio prima dei tag. I nomi lunghi dei documenti ora restano nella propria colonna dell'Archivio documenti.
+- EN: Added an Italian/English selector for the desktop and tablet interface and translated the app content; the User Guide follows the selected language. Improved account name readability in the Chart of Accounts and added spacing before tags. Long document names now stay within their own Document Archive column.
+
 ## 2.1.38
-- IT: Corretta l’importazione dei movimenti bancari rimuovendo il riferimento obsoleto a `statementMonth`, che causava un errore durante l’importazione.
-- EN: Fixed bank transaction imports by removing the obsolete `statementMonth` reference that caused an import error.
+- IT: Corretta l'importazione dei movimenti bancari rimuovendo il riferimento obsoleto a statementMonth, che causava un errore durante l'importazione.
+- EN: Fixed bank transaction imports by removing the obsolete statementMonth reference that caused an import error.
 
 ## 2.1.37
 - IT: Approfondita la Guida all'utilizzo in italiano verificando le procedure sul codice applicativo: gerarchia e vincoli del Piano dei conti; inserimento e modifica massiva dei movimenti; segni delle ripartizioni; criteri di importazione e duplicati; filtri e risultati della Ricerca avanzata; calcolo delle proposte Budget; logica delle Previsioni e delle ricorrenze; criteri degli scostamenti Report; correzione dei metadati OCR; differenze tra ripristino JSON, SQLite e Google Drive; comportamento effettivo delle regole apprese. Allineata anche la versione inglese, mantenendo i 12 capitoli e la struttura della guida.

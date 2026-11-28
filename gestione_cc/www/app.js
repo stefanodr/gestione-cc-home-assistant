@@ -1,9 +1,21 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '2.1.38';
+  const APP_VERSION = '2.1.39';
   const GNUCASH_ACCOUNT_TYPES = Object.freeze(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','INCOME','EXPENSE','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
   const isGnuCashAccountType = type => GNUCASH_ACCOUNT_TYPES.includes(String(type || '').toUpperCase());
+  let appLanguage = window.getAppLanguage?.() === 'en' ? 'en' : 'it';
+  const appLocale = () => appLanguage === 'en' ? 'en-GB' : 'it-IT';
+  let euro, shortEuro, reportNumber, reportShortNumber, amountInputFormat;
+  function refreshLocaleFormatters() {
+    const locale = appLocale();
+    euro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 2, useGrouping: true });
+    shortEuro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: true });
+    reportNumber = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: true });
+    reportShortNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 0, useGrouping: true });
+    amountInputFormat = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: true });
+  }
+  refreshLocaleFormatters();
   let privacyMode = false;
   let privacyObserver = null;
   function setAppProgress(value, label) {
@@ -74,6 +86,25 @@
     privacyObserver.observe(document.body, { childList: true, subtree: true });
     applyPrivacyMode(false);
   }
+  function setupLanguageControls() {
+    appLanguage = window.getAppLanguage?.() === 'en' ? 'en' : 'it';
+    refreshLocaleFormatters();
+    window.addEventListener('app-language-change', event => {
+      appLanguage = event.detail?.language === 'en' ? 'en' : 'it';
+      refreshLocaleFormatters();
+      $('#welcomeDate').textContent = new Intl.DateTimeFormat(appLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).toUpperCase();
+      const values = [...document.querySelectorAll('input[id],select[id],textarea[id]')].map(element => ({
+        id: element.id, value: element.value, checked: element.type === 'checkbox' ? element.checked : undefined
+      }));
+      renderAll();
+      values.forEach(saved => {
+        const element = document.getElementById(saved.id);
+        if (!element) return;
+        if (saved.checked !== undefined) element.checked = saved.checked;
+        else if (Array.from(element.options || []).some(option => option.value === saved.value) || element.tagName !== 'SELECT') element.value = saved.value;
+      });
+    });
+  }
   const DB_NAME = 'ContiChiariPrototype';
   const DB_VERSION = 1;
   const DB_STORE = 'app';
@@ -97,11 +128,6 @@
 
   const $ = (selector, parent = document) => parent.querySelector(selector);
   const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
-  const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2, useGrouping: true });
-  const shortEuro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: true });
-  const reportNumber = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: true });
-  const reportShortNumber = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0, useGrouping: true });
-
   function uid(prefix = 'm') { return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`; }
   function localDateKey(date) {
     const d = new Date(date);
@@ -130,7 +156,6 @@
     if (m) return `${m[1]}-${String(Number(m[2])).padStart(2, '0')}-${String(Number(m[3])).padStart(2, '0')}`;
     return parseDate(value);
   }
-  const amountInputFormat = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: true });
   function ungroupAmountField(input) {
     const value = parseAmount(input.value);
     if (Number.isFinite(value)) input.value = value.toFixed(2);
@@ -170,17 +195,17 @@
   function formatDate(value) {
     if (!value) return '—';
     const [y, m, d] = value.split('-').map(Number);
-    return new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(y, m - 1, d));
+    return new Intl.DateTimeFormat(appLocale(), { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(y, m - 1, d));
   }
   function formatDocumentDate(value) {
     const raw=String(value||'').trim();
     if(!raw)return '—';
     let match=raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-    if(match)return String(match[3]).padStart(2,'0')+'/'+String(match[2]).padStart(2,'0')+'/'+match[1];
+    if(match)return new Intl.DateTimeFormat(appLocale(),{day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(Number(match[1]),Number(match[2])-1,Number(match[3])));
     match=raw.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);
-    if(match){const year=match[3].length===2?(Number(match[3])<70?'20':'19')+match[3]:match[3];return String(match[1]).padStart(2,'0')+'/'+String(match[2]).padStart(2,'0')+'/'+year;}
+    if(match){const year=match[3].length===2?(Number(match[3])<70?'20':'19')+match[3]:match[3];return new Intl.DateTimeFormat(appLocale(),{day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(Number(year),Number(match[2])-1,Number(match[1])));}
     const parsed=parseDate(raw);
-    if(parsed){const parts=parsed.split('-');return parts[2]+'/'+parts[1]+'/'+parts[0];}
+    if(parsed){const [year,month,day]=parsed.split('-').map(Number);return new Intl.DateTimeFormat(appLocale(),{day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(year,month-1,day));}
     return raw;
   }
   function transactionDescription(tx) { return String(tx?.description ?? tx?.payee ?? '').trim(); }
@@ -190,7 +215,7 @@
   }
   function monthName(value) {
     const [y, m] = value.split('-').map(Number);
-    return new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1));
+    return new Intl.DateTimeFormat(appLocale(), { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1));
   }
   function syncReportPeriodPicker(monthKey, mode = reportMode) {
     const [yearInput, monthInput] = (monthKey || localDateKey(new Date()).slice(0, 7)).split('-').map(Number);
@@ -205,7 +230,7 @@
     const years = state.transactions.map(tx => Number(String(tx.date || '').slice(0, 4))).filter(Number.isFinite);
     const minYear = Math.min(currentYear - 8, years.length ? Math.min(...years) : currentYear - 8, yearInput);
     const maxYear = currentYear;
-    const labels = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+    const labels = Array.from({ length: 12 }, (_, month) => new Intl.DateTimeFormat(appLocale(), { month: 'long' }).format(new Date(2020, month, 1)));
     const options = [];
     for (let y = maxYear; y >= minYear; y--) {
       if (mode === 'monthly') {
@@ -220,7 +245,7 @@
           const start = (q - 1) * 3, end = start + 2;
           const valueMonth = y === today.getFullYear() && q === lastQuarter ? today.getMonth() + 1 : end + 1;
           const value = `${y}-${String(valueMonth).padStart(2, '0')}`;
-          options.push(`<option value="${value}">${q}° trimestre · ${labels[start]}–${labels[end]} ${y}</option>`);
+          options.push(`<option value="${value}">${appLanguage === 'en' ? `Q${q}` : `${q}° trimestre`} · ${labels[start]}–${labels[end]} ${y}</option>`);
         }
       } else if (mode === 'halfyearly') {
         const lastHalf = y === today.getFullYear() ? (today.getMonth() + 1 <= 6 ? 1 : 2) : 2;
@@ -228,11 +253,11 @@
           const start = (half - 1) * 6, end = start + 5;
           const valueMonth = y === today.getFullYear() && half === lastHalf ? today.getMonth() + 1 : end + 1;
           const value = `${y}-${String(valueMonth).padStart(2, '0')}`;
-          options.push(`<option value="${value}">${half}° semestre · ${labels[start]}–${labels[end]} ${y}</option>`);
+          options.push(`<option value="${value}">${appLanguage === 'en' ? `H${half}` : `${half}° semestre`} · ${labels[start]}–${labels[end]} ${y}</option>`);
         }
       } else {
         const annualEnd = y === today.getFullYear() ? today.getMonth() + 1 : 12;
-        options.push(`<option value="${y}-${String(annualEnd).padStart(2, '0')}">Anno ${y}</option>`);
+        options.push(`<option value="${y}-${String(annualEnd).padStart(2, '0')}">${appLanguage === 'en' ? 'Year' : 'Anno'} ${y}</option>`);
       }
     }
     const picker = $('#reportMonth');
@@ -343,8 +368,8 @@
         const bytes = Math.max(0, Number(info.size_bytes) || 0);
         if (!info.exists) size.textContent = 'file non ancora creato';
         else if (bytes < 1024) size.textContent = bytes + ' B';
-        else if (bytes < 1024 * 1024) size.textContent = (bytes / 1024).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' KB';
-        else size.textContent = (bytes / (1024 * 1024)).toLocaleString('it-IT', { maximumFractionDigits: 2 }) + ' MB';
+        else if (bytes < 1024 * 1024) size.textContent = (bytes / 1024).toLocaleString(appLocale(), { maximumFractionDigits: 1 }) + ' KB';
+        else size.textContent = (bytes / (1024 * 1024)).toLocaleString(appLocale(), { maximumFractionDigits: 2 }) + ' MB';
       }
     } catch (error) {
       const size = $('#databaseSize');
@@ -393,7 +418,7 @@
         (result.backups || []).sort((a,b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || ''))).forEach(file => {
           const option = document.createElement('option');
           option.value = file.id;
-          option.textContent = file.name + (file.modifiedTime ? ' · ' + new Date(file.modifiedTime).toLocaleString('it-IT') : '');
+          option.textContent = file.name + (file.modifiedTime ? ' · ' + new Date(file.modifiedTime).toLocaleString(appLocale()) : '');
           select.append(option);
         });
         if ([...select.options].some(option => option.value === selected)) select.value = selected;
@@ -511,6 +536,7 @@
     $('#reportPeriodMode').value = reportMode;
     setupControls();
     setupPrivacyControls();
+    setupLanguageControls();
     const versionLabel = $('#appVersion');
     if (versionLabel) versionLabel.innerHTML = '<span>Gestione C/C · app ' + APP_VERSION + '</span>&nbsp;<span class="sidebar-copyright">Stefano Di Ricco ©</span>';
     const currentMonth = localDateKey(new Date()).slice(0, 7);
@@ -527,7 +553,7 @@
     setAppProgress(92, 'Apertura delle schermate');
     await paintAppProgress();
     
-    $('#welcomeDate').textContent = new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).toUpperCase();
+    $('#welcomeDate').textContent = new Intl.DateTimeFormat(appLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).toUpperCase();
     document.body.classList.add('app-ready');
     setAppProgress(100, 'Completato');
     await paintAppProgress();
@@ -883,7 +909,7 @@
 
   function searchControls() {
     const get = id => document.getElementById(id);
-    const text = get('searchText')?.value.trim().toLocaleLowerCase('it') || '';
+    const text = get('searchText')?.value.trim().toLocaleLowerCase(appLocale()) || '';
     const from = get('searchFrom')?.value || '', to = get('searchTo')?.value || '';
     const min = get('searchMin')?.value === '' ? null : Number(get('searchMin').value);
     const max = get('searchMax')?.value === '' ? null : Number(get('searchMax').value);
@@ -928,7 +954,7 @@
     const results = state.transactions.map(tx => ({ tx, allocation: searchAccountAllocation(tx, f.account) })).filter(({tx, allocation}) => {
       const date = String(tx.date || '');
       const amount = Math.abs(allocation.amount);
-      const haystack = [transactionDescription(tx), transactionCausale(tx), tx.payee, tx.memo].join(' ').toLocaleLowerCase('it');
+      const haystack = [transactionDescription(tx), transactionCausale(tx), tx.payee, tx.memo].join(' ').toLocaleLowerCase(appLocale());
       if (f.from && date < f.from || f.to && date > f.to) return false;
       if (f.text && !haystack.includes(f.text)) return false;
       if (!allocation.matches) return false;
@@ -964,12 +990,12 @@
         if(amount>=0)annual.income+=amount;else annual.expense+=Math.abs(amount);annual.net+=amount;counterpartYears.set(yearKey,annual);
       }
     }
-    return {rows,income,expense,net:income-expense,months:[...months].sort((a,b)=>a[0].localeCompare(b[0])),years:[...years].sort((a,b)=>a[0].localeCompare(b[0])),counterparts:[...counterparts.values()].sort((a,b)=>a.month.localeCompare(b.month)||a.label.localeCompare(b.label,'it')),counterpartYears:[...counterpartYears.values()].sort((a,b)=>a.year.localeCompare(b.year)||a.label.localeCompare(b.label,'it'))};
+    return {rows,income,expense,net:income-expense,months:[...months].sort((a,b)=>a[0].localeCompare(b[0])),years:[...years].sort((a,b)=>a[0].localeCompare(b[0])),counterparts:[...counterparts.values()].sort((a,b)=>a.month.localeCompare(b.month)||a.label.localeCompare(b.label,appLocale())),counterpartYears:[...counterpartYears.values()].sort((a,b)=>a.year.localeCompare(b.year)||a.label.localeCompare(b.label,appLocale()))};
   }
   function exportAdvancedSearchPdf() {
     if (!advancedSearchResults.length) { showNotice('Nessun risultato','Esegui prima una ricerca avanzata.'); return; }
     const data=advancedSearchSummaryRows(), filters=searchControls();
-    const labelMonth=key=>{const [y,m]=key.split('-').map(Number);return new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric'}).format(new Date(y,m-1,1));};
+    const labelMonth=key=>{const [y,m]=key.split('-').map(Number);return new Intl.DateTimeFormat(appLocale(),{month:'long',year:'numeric'}).format(new Date(y,m-1,1));};
     const monthly=data.months.map(([key,v])=>'<tr><td>'+safeText(labelMonth(key))+'</td><td class="num">'+euro.format(v.income)+'</td><td class="num">'+euro.format(v.expense)+'</td><td class="num">'+euro.format(v.net)+'</td></tr>').join('');
     const annual=data.years.map(([key,v])=>'<tr><td>'+safeText(key)+'</td><td class="num">'+euro.format(v.income)+'</td><td class="num">'+euro.format(v.expense)+'</td><td class="num">'+euro.format(v.net)+'</td></tr>').join('');
     const counterpartRows=data.counterparts.map(v=>'<tr><td>'+safeText(labelMonth(v.month))+'</td><td>'+safeText(v.label)+'</td><td class="num">'+euro.format(v.income)+'</td><td class="num">'+euro.format(v.expense)+'</td><td class="num">'+euro.format(v.net)+'</td></tr>').join('');
@@ -1067,7 +1093,7 @@
         return 5;
       };
       const orderedAccounts = state.accounts.filter(a=>a.type!=='ROOT')
-        .sort((a,b)=>categoryOrder(a.path)-categoryOrder(b.path) || a.path.localeCompare(b.path,'it',{sensitivity:'base'}));
+        .sort((a,b)=>categoryOrder(a.path)-categoryOrder(b.path) || a.path.localeCompare(b.path,appLocale(),{sensitivity:'base'}));
       const searchList = $('#searchAdvancedAccountOptions');
       if (searchList) searchList.innerHTML = orderedAccounts.map(a=>'<option value="' + safeText(accountDisplayLabel(a)) + '"></option>').join('');
       if (old && orderedAccounts.some(a=>a.id===old)) account.value=accountDisplayLabel(accountById(old));
@@ -1191,7 +1217,7 @@
     return {months,source:coverage>=3?'anno_corrente':'anno_precedente'};
   }
   function generateBudgetSnapshot(month) {
-    const categories = budgetEligibleAccounts().sort((a,b)=>a.path.localeCompare(b.path,'it'));
+    const categories = budgetEligibleAccounts().sort((a,b)=>a.path.localeCompare(b.path,appLocale()));
     const expenseHistory=budgetExpenseHistory(month,categories);
     const sourceMonths=expenseHistory.months;
     const historySource=expenseHistory.source;
@@ -1214,7 +1240,7 @@
         utilization: budget > 0 ? Math.round(spent/budget*10000)/100 : null, historySource };
     });
     const incomeHistory=budgetIncomeHistory(month);
-    const incomeLines=incomeHistory.accounts.sort((a,b)=>a.path.localeCompare(b.path,'it')).map(account=>{
+    const incomeLines=incomeHistory.accounts.sort((a,b)=>a.path.localeCompare(b.path,appLocale())).map(account=>{
       const history=incomeHistory.months.map(key=>budgetActualDirect(key,account.id));
       const budget=Math.round((history.reduce((sum,value)=>sum+value,0)/Math.max(1,history.length)+Number.EPSILON)*100)/100;
       const actual=budgetActualDirect(month,account.id);
@@ -1236,8 +1262,8 @@
     let snapshot=activeBudgetSnapshot(month);
     const currentMonth=localDateKey(new Date()).slice(0,7);
     if(!snapshot&&month>=currentMonth){snapshot=generateBudgetSnapshot(month);state.budgetSnapshots.push(snapshot);void saveState().then(()=>renderBudgetView());}
-    const categories=budgetEligibleAccounts().sort((a,b)=>a.path.localeCompare(b.path,'it'));
-    const incomeCategories=state.accounts.filter(a=>a.type==='INCOME'&&a.hierarchyType!=='Mastro').sort((a,b)=>a.path.localeCompare(b.path,'it'));
+    const categories=budgetEligibleAccounts().sort((a,b)=>a.path.localeCompare(b.path,appLocale()));
+    const incomeCategories=state.accounts.filter(a=>a.type==='INCOME'&&a.hierarchyType!=='Mastro').sort((a,b)=>a.path.localeCompare(b.path,appLocale()));
     const actuals=new Map(categories.map(a=>[a.id,budgetActualDirect(month,a.id)]));
     const lines=new Map((snapshot?.lines||[]).map(x=>[x.accountId,x]));
     const incomeLines=new Map((snapshot?.incomeLines||[]).map(x=>[x.accountId,x]));
@@ -1309,7 +1335,7 @@
   }
   function monthLabel(key) {
     const [y,m]=key.split('-').map(Number);
-    return new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric'}).format(new Date(y,m-1,1));
+    return new Intl.DateTimeFormat(appLocale(),{month:'long',year:'numeric'}).format(new Date(y,m-1,1));
   }
   function monthOccurrence(rule,key) {
     const [y,m]=key.split('-').map(Number),last=new Date(y,m,0).getDate();
@@ -1670,7 +1696,7 @@
     const unique = [];
     const seen = new Set();
     for (const tag of requested) {
-      const key = tag.toLocaleLowerCase('it-IT');
+      const key = tag.toLocaleLowerCase(appLocale());
       if (!seen.has(key)) { seen.add(key); unique.push(tag); }
     }
     account.tags = unique;
@@ -1862,23 +1888,23 @@
   function reportPeriodLabel() {
     const [year, month] = monthSelection().split('-').map(Number);
     if (reportMode === 'monthly') return monthName(monthSelection());
-    if (reportMode === 'annual') return `Anno ${year}`;
+    if (reportMode === 'annual') return `${appLanguage === 'en' ? 'Year' : 'Anno'} ${year}`;
     const start = reportMode === 'quarterly' ? Math.floor((month - 1) / 3) * 3 : Math.floor((month - 1) / 6) * 6;
     const end = reportMode === 'quarterly' ? start + 2 : start + 5;
-    const months = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
-    return `${reportMode === 'quarterly' ? 'Trimestre' : 'Semestre'} ${months[start]}–${months[end]} ${year}`;
+    const months = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(appLocale(), { month: 'long' }).format(new Date(2020, index, 1)));
+    return appLanguage === 'en' ? `${reportMode === 'quarterly' ? 'Quarter' : 'Half-year'} ${months[start]}–${months[end]} ${year}` : `${reportMode === 'quarterly' ? 'Trimestre' : 'Semestre'} ${months[start]}–${months[end]} ${year}`;
   }
   function reportFilenameCode() {
     const [year, month] = monthSelection().split('-').map(Number);
-    const months = ['GENNAIO', 'FEBBRAIO', 'MARZO', 'APRILE', 'MAGGIO', 'GIUGNO', 'LUGLIO', 'AGOSTO', 'SETTEMBRE', 'OTTOBRE', 'NOVEMBRE', 'DICEMBRE'];
+    const months = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(appLocale(), { month: 'long' }).format(new Date(2020, index, 1)).toUpperCase());
     const comparisons = selectedComparisons();
-    const sign = comparisons[0].data.expense > comparisons[0].data.income ? 'NEGATIVO' : 'POSITIVO';
+    const sign = comparisons[0].data.expense > comparisons[0].data.income ? (appLanguage === 'en' ? 'NEGATIVE' : 'NEGATIVO') : (appLanguage === 'en' ? 'POSITIVE' : 'POSITIVO');
     if (reportMode === 'monthly') return `${month}_${months[month - 1]}${year}_${sign}`;
     if (reportMode === 'annual') return `${year}_${sign}`;
     const span = reportMode === 'quarterly' ? 3 : 6;
     const start = Math.floor((month - 1) / span) * span;
     const end = start + span - 1;
-    const prefix = reportMode === 'quarterly' ? `${Math.floor(start / 3) + 1}T` : `${Math.floor(start / 6) + 1}S`;
+    const prefix = reportMode === 'quarterly' ? `${Math.floor(start / 3) + 1}${appLanguage === 'en' ? 'Q' : 'T'}` : `${Math.floor(start / 6) + 1}${appLanguage === 'en' ? 'H' : 'S'}`;
     return `${prefix}_${months[start]}-${months[end]}${year}_${sign}`;
   }
   function pendingTransactions() { return state.transactions.filter(tx => tx.status === 'pending'); }
@@ -2041,7 +2067,7 @@
       ctx.strokeStyle = '#edf1f0'; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(w - right, y); ctx.stroke();
       ctx.fillStyle = '#9aa6a3'; ctx.fillText(shortEuro.format(val), left - 7, y);
     }
-    const monthLabels = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
+    const monthLabels = Array.from({ length: 12 }, (_, month) => new Intl.DateTimeFormat(appLocale(), { month: 'short' }).format(new Date(2020, month, 1)));
     monthLabels.forEach((label, i) => {
       const x = left + chartW * (i / 11);
       ctx.fillStyle = '#899793'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(label, x, h - 19);
@@ -2125,7 +2151,7 @@
   }
   function populateTransactionCounterpartControls() {
     const accounts = state.accounts.filter(a => !['ROOT', 'TRADING'].includes(a.type))
-      .sort((a, b) => a.path.localeCompare(b.path, 'it', { sensitivity: 'base' }));
+      .sort((a, b) => a.path.localeCompare(b.path, appLocale(), { sensitivity: 'base' }));
     const filter = $('#transactionCounterpartFilter');
     if (filter) {
       const selected = filter.value || 'all';
@@ -2434,7 +2460,7 @@
       $('#documentStorageTotal').textContent=(Number(result.total_bytes||0)/1024/1024).toFixed(2)+' MB complessivi';
       $('#documentStorageWarning').classList.toggle('hidden',!result.warning);
       renderDocumentStorageChart(result.category_bytes||{},Number(result.total_bytes||0));
-      $('#documentsBody').innerHTML=items.length?items.map(item=>'<tr><td class="name-cell"><strong>'+safeText(item.filename)+'</strong><small class="document-excerpt">'+safeText(item.excerpt||'Testo non ancora disponibile')+'</small></td><td><select class="document-category-select" data-document-category="'+safeText(item.id)+'"><option value="fattura" '+(item.category==='fattura'?'selected':'')+'>Fattura</option><option value="f24" '+(item.category==='f24'?'selected':'')+'>F24</option><option value="bollettino" '+(item.category==='bollettino'?'selected':'')+'>Bollettino</option><option value="contabile" '+(item.category==='contabile'?'selected':'')+'>Contabile</option><option value="estratto_conto" '+(item.category==='estratto_conto'?'selected':'')+'>Estratto conto</option><option value="documento" '+(item.category==='documento'?'selected':'')+'>Documento</option><option value="altro" '+(item.category==='altro'?'selected':'')+'>Altro</option></select></td><td>'+safeText(item.supplier||'—')+'</td><td>'+safeText(item.amount||'—')+'</td><td>'+safeText(formatDocumentDate(item.document_date))+'</td><td>'+safeText(item.document_number||'—')+'</td><td>'+safeText(({queued:'In attesa',done:'Completato',failed:'Errore'})[item.ocr_status]||'In attesa')+'</td><td><button class="row-action" type="button" data-doc-open="'+safeText(item.id)+'">Apri</button> <button class="row-action" type="button" data-doc-edit="'+safeText(item.id)+'">Modifica</button> <button class="row-action" type="button" data-doc-download="'+safeText(item.id)+'">Scarica</button> '+(item.transaction_id?'<button class="row-action" type="button" data-doc-transaction="'+safeText(item.transaction_id)+'">Movimento</button>':'<span class="document-unlinked-label">Non collegato</span>')+'</td></tr>').join(''):'<tr><td colspan="8" class="empty-state">Nessun documento trovato.</td></tr>';
+      $('#documentsBody').innerHTML=items.length?items.map(item=>'<tr><td class="name-cell"><strong class="document-name" title="'+safeText(item.filename)+'">'+safeText(item.filename)+'</strong><small class="document-excerpt">'+safeText(item.excerpt||'Testo non ancora disponibile')+'</small></td><td><select class="document-category-select" data-document-category="'+safeText(item.id)+'"><option value="fattura" '+(item.category==='fattura'?'selected':'')+'>Fattura</option><option value="f24" '+(item.category==='f24'?'selected':'')+'>F24</option><option value="bollettino" '+(item.category==='bollettino'?'selected':'')+'>Bollettino</option><option value="contabile" '+(item.category==='contabile'?'selected':'')+'>Contabile</option><option value="estratto_conto" '+(item.category==='estratto_conto'?'selected':'')+'>Estratto conto</option><option value="documento" '+(item.category==='documento'?'selected':'')+'>Documento</option><option value="altro" '+(item.category==='altro'?'selected':'')+'>Altro</option></select></td><td>'+safeText(item.supplier||'—')+'</td><td>'+safeText(item.amount||'—')+'</td><td>'+safeText(formatDocumentDate(item.document_date))+'</td><td>'+safeText(item.document_number||'—')+'</td><td>'+safeText(({queued:'In attesa',done:'Completato',failed:'Errore'})[item.ocr_status]||'In attesa')+'</td><td><button class="row-action" type="button" data-doc-open="'+safeText(item.id)+'">Apri</button> <button class="row-action" type="button" data-doc-edit="'+safeText(item.id)+'">Modifica</button> <button class="row-action" type="button" data-doc-download="'+safeText(item.id)+'">Scarica</button> '+(item.transaction_id?'<button class="row-action" type="button" data-doc-transaction="'+safeText(item.transaction_id)+'">Movimento</button>':'<span class="document-unlinked-label">Non collegato</span>')+'</td></tr>').join(''):'<tr><td colspan="8" class="empty-state">Nessun documento trovato.</td></tr>';
       $('#documentsBody').querySelectorAll('[data-doc-edit]').forEach(button=>button.addEventListener('click',()=>{
         const item=items.find(x=>x.id===button.dataset.docEdit);if(item)openDocumentMetadataEditor(item,'archive');
       }));
@@ -2460,17 +2486,17 @@
   }
   async function showTransactionHistory(id) {
     try{const result=await apiRequest('/api/transactions/audit?transaction_id='+encodeURIComponent(id));const items=result.items||[];
-      const summary=items.map(entry=>{const changes=Object.entries(entry.changes||{}).map(([field,value])=>field+': '+JSON.stringify(value.old)+' → '+JSON.stringify(value.new)).join('\n');return new Date(entry.at).toLocaleString('it-IT')+' · '+entry.event+'\n'+changes;}).join('\n\n');
+      const summary=items.map(entry=>{const changes=Object.entries(entry.changes||{}).map(([field,value])=>field+': '+JSON.stringify(value.old)+' → '+JSON.stringify(value.new)).join('\n');return new Date(entry.at).toLocaleString(appLocale())+' · '+entry.event+'\n'+changes;}).join('\n\n');
       window.alert(items.length?summary:'Nessuna modifica storica registrata per questo movimento.');
     }catch(error){showNotice('Storico non disponibile',error.message||String(error));}
   }
   function refreshAccountSearchOptions() {
     const list = $('#accountSearchOptions'); if (!list || !state) return;
-    const accounts = state.accounts.filter(a => !['ROOT', 'TRADING'].includes(a.type)).sort((a, b) => a.path.localeCompare(b.path, 'it', { sensitivity: 'base' }));
+    const accounts = state.accounts.filter(a => !['ROOT', 'TRADING'].includes(a.type)).sort((a, b) => a.path.localeCompare(b.path, appLocale(), { sensitivity: 'base' }));
     list.innerHTML = accounts.map(a => `<option value="${safeText(accountDisplayLabel(a))}"></option>`).join('');
   }
   function openManualTransaction() {
-    const banks = state.accounts.filter(isLiquidAccount).sort((a, b) => a.path.localeCompare(b.path, 'it'));
+    const banks = state.accounts.filter(isLiquidAccount).sort((a, b) => a.path.localeCompare(b.path, appLocale()));
     $('#manualBankAccount').innerHTML = banks.map(a => `<option value="${safeText(a.id)}">${safeText(accountDisplayLabel(a))}</option>`).join('');
     const selected = state.reportAccountId && banks.some(a => a.id === state.reportAccountId) ? state.reportAccountId : state.bankAccountId;
     if (selected && banks.some(a => a.id === selected)) $('#manualBankAccount').value = selected;
@@ -2822,11 +2848,11 @@
       groups.get(category.id).rows.push(row);
     }
     const categoryRows = [];
-    const orderedGroups = [...groups.values()].sort((a, b) => a.account.name.localeCompare(b.account.name, 'it'));
+    const orderedGroups = [...groups.values()].sort((a, b) => a.account.name.localeCompare(b.account.name, appLocale()));
     for (const group of orderedGroups) {
       const aggregate = aggregateDeviationRows(group.rows);
       const details = group.rows.filter(row => row.id !== group.account.id && Math.abs(row.delta) >= 0.01)
-        .sort((a, b) => a.name.localeCompare(b.name, 'it'));
+        .sort((a, b) => a.name.localeCompare(b.name, appLocale()));
       if (Math.abs(aggregate.delta) < 0.01 && !details.length) continue;
       categoryRows.push({ kind: 'category', id: group.account.id, name: group.account.name, ...aggregate });
       for (const detail of details) {
@@ -2867,7 +2893,7 @@
   }
 
   function renderAccounts() {
-    const accounts = state.accounts.filter(a => a.type !== 'ROOT').sort((a, b) => a.path.localeCompare(b.path, 'it'));
+    const accounts = state.accounts.filter(a => a.type !== 'ROOT').sort((a, b) => a.path.localeCompare(b.path, appLocale()));
     const counts = { Patrimoniale: 0, Economica: 0, Tecnica: 0 };
     accounts.forEach(a => { if (counts[a.classification] !== undefined) counts[a.classification]++; });
     $('#accountSummary').innerHTML = Object.entries(counts).map(([label, count]) => `<div class="account-summary-card"><span>Conti ${label.toLowerCase()}</span><strong>${count}</strong></div>`).join('');
@@ -2878,9 +2904,9 @@
       const budgetEligible=a.classification==='Patrimoniale'&&!isLiquidAccount(a)&&a.hierarchyType!=='Mastro';
       const mortgageEligible=a.classification==='Patrimoniale'&&!isLiquidAccount(a);
       const tags=Array.isArray(a.tags)?a.tags:[];
-      const tagMarkup=tags.length?'<small class="account-tags">'+tags.map(tag=>'<span>'+safeText(tag)+'</span>').join(' ')+'</small>':'';
+      const tagMarkup=tags.length?'<small class="account-tags">'+tags.map(tag=>'<span>'+safeText(tag)+'</span>').join('')+'</small>':'';
       const typeOptions = (isGnuCashAccountType(a.type) ? '' : `<option value="${safeText(a.type || '')}" selected>${safeText(a.type || 'Da verificare')} · tipo attuale</option>`) + GNUCASH_ACCOUNT_TYPES.map(type => `<option value="${type}" ${type === String(a.type || '').toUpperCase() ? 'selected' : ''}>${safeText(accountTypeLabel(type))} · ${type}</option>`).join('');
-      return `<tr><td class="name-primary account-path-cell" title="${safeText(a.path)}">${safeText(a.path)}${tagMarkup}<div class="account-row-actions"><button class="row-action" data-rename-account="${safeText(a.id)}">Rinomina</button><button class="row-action" data-tags-account="${safeText(a.id)}">Tag</button></div></td><td><select data-gnucash-type-account="${safeText(a.id)}" aria-label="Tipo GnuCash di ${safeText(a.path)}" style="max-width:210px;padding:6px;border:1px solid #dce5e2;border-radius:6px;background:var(--panel,#fff);color:var(--text,#17212b)">${typeOptions}</select></td><td><span class="account-class ${cls}">${safeText(a.classification || 'Da verificare')}</span></td><td><select data-hierarchy-account="${safeText(a.id)}" aria-label="Classificazione gerarchica di ${safeText(a.path)}" style="max-width:190px;padding:6px;border:1px solid #dce5e2;border-radius:6px">${options}</select><small style="display:block;color:#71817d">${a.hasChildren ? (a.hasDirectMovements ? 'Ha sottoconti e movimenti diretti' : 'Ha sottoconti') : 'Conto senza sottoconti'}</small></td><td class="num account-movement-cell">${txCount > 0 ? '<button type="button" class="account-movement-count" data-account-movements="'+safeText(a.id)+'" aria-label="Apri '+txCount+' movimenti di '+safeText(a.path)+'">'+txCount+'</button>' : '0'}</td><td>${budgetEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-budget-include-account="'+safeText(a.id)+'" '+(a.includeInBudget===true?'checked':'')+' > Includi nel Budget/Report</label>' : '—'}</td><td>${mortgageEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-mortgage-account="'+safeText(a.id)+'" '+(a.mortgage===true?'checked':'')+'> Mutuo</label>' : '—'}</td><td><button type="button" class="row-action row-action-danger" data-delete-account="'+safeText(a.id)+'">Elimina</button></td></tr>`;
+      return `<tr><td class="account-path-cell" title="${safeText(a.path)}"><strong class="account-path-name">${safeText(a.path)}</strong>${tagMarkup}<div class="account-row-actions"><button class="row-action" data-rename-account="${safeText(a.id)}">Rinomina</button><button class="row-action" data-tags-account="${safeText(a.id)}">Tag</button></div></td><td><select data-gnucash-type-account="${safeText(a.id)}" aria-label="Tipo GnuCash di ${safeText(a.path)}" style="max-width:210px;padding:6px;border:1px solid #dce5e2;border-radius:6px;background:var(--panel,#fff);color:var(--text,#17212b)">${typeOptions}</select></td><td><span class="account-class ${cls}">${safeText(a.classification || 'Da verificare')}</span></td><td><select data-hierarchy-account="${safeText(a.id)}" aria-label="Classificazione gerarchica di ${safeText(a.path)}" style="max-width:190px;padding:6px;border:1px solid #dce5e2;border-radius:6px">${options}</select><small style="display:block;color:#71817d">${a.hasChildren ? (a.hasDirectMovements ? 'Ha sottoconti e movimenti diretti' : 'Ha sottoconti') : 'Conto senza sottoconti'}</small></td><td class="num account-movement-cell">${txCount > 0 ? '<button type="button" class="account-movement-count" data-account-movements="'+safeText(a.id)+'" aria-label="Apri '+txCount+' movimenti di '+safeText(a.path)+'">'+txCount+'</button>' : '0'}</td><td>${budgetEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-budget-include-account="'+safeText(a.id)+'" '+(a.includeInBudget===true?'checked':'')+' > Includi nel Budget/Report</label>' : '—'}</td><td>${mortgageEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-mortgage-account="'+safeText(a.id)+'" '+(a.mortgage===true?'checked':'')+'> Mutuo</label>' : '—'}</td><td><button type="button" class="row-action row-action-danger" data-delete-account="'+safeText(a.id)+'">Elimina</button></td></tr>`;
     }).join('');
     $('#accountsBody').querySelectorAll('[data-account-movements]').forEach(button=>button.addEventListener('click',()=>openAccountMovements(button.dataset.accountMovements)));
     // Associa ogni pulsante direttamente al conto della stessa riga renderizzata.
@@ -3074,7 +3100,7 @@
     const visible = filtered.slice(0, accessLogVisibleLimit);
     if (count) count.textContent = filtered.length + ' risultati';
     body.innerHTML = visible.length ? visible.map(item => {
-      const date = item.at ? new Date(item.at).toLocaleString('it-IT') : '—';
+      const date = item.at ? new Date(item.at).toLocaleString(appLocale()) : '—';
       return '<tr><td>' + safeText(date) + '</td><td>' + safeText(eventLabels[item.event] || item.event || '—') + '</td><td>' + safeText(outcomeLabels[item.outcome] || item.outcome || '—') + '</td><td>' + safeText(item.ip_address || '—') + '</td></tr>';
     }).join('') : '<tr><td colspan="4">Nessun evento corrisponde ai filtri selezionati.</td></tr>';
     const more = $('#accessLogShowMore');
@@ -3249,7 +3275,7 @@
         const path=item.path.split(':').slice(0,n).join(':'),key=normalize(path);
         if(!existing.has(key)&&!known.has(key)){parents.push({path,type:externalAccountType('',path,''),externalId:'',includeInBudget:false,mortgage:false,generatedParent:true});known.add(key);}
       }
-      const items=[...parents,...parsed].sort((x,y)=>x.path.split(':').length-y.path.split(':').length||x.path.localeCompare(y.path,'it'));
+      const items=[...parents,...parsed].sort((x,y)=>x.path.split(':').length-y.path.split(':').length||x.path.localeCompare(y.path,appLocale()));
       const existingCount=items.filter(x=>existing.has(normalize(x.path))).length,newCount=items.length-existingCount;
       const table=items.map((item,i)=>{
         const isOld=existing.has(normalize(item.path)),locked=isOld?'disabled':'';
@@ -3331,14 +3357,14 @@
     return labels[key] || key || 'Da verificare';
   }
   function downloadAccountTemplate() {
-    const accounts=state.accounts.filter(a=>a.type!=='ROOT').slice().sort((a,b)=>String(a.path||'').localeCompare(String(b.path||''),'it'));
+    const accounts=state.accounts.filter(a=>a.type!=='ROOT').slice().sort((a,b)=>String(a.path||'').localeCompare(String(b.path||''),appLocale()));
     const rows=[['ID esterno','Percorso conto','Tipo GnuCash','Classificazione','Includi nel budget','Mutuo'],...accounts.map(a=>[
       (a.externalAccountIds||[]).find(x=>x.source===a.importSource)?.id||a.sourceAccountId||'',a.path||a.name||'',a.type||'ASSET',
       a.classification||classifyType(a.type||'ASSET'),a.includeInBudget===true?'Sì':'No',a.mortgage===true?'Sì':'No'])];
     downloadXlsx('Modello-piano-dei-conti-ContiChiari.xlsx',[{name:'Piano dei conti',rows,widths:[24,52,22,24,22,14],headerRow:0,autoFilter:true}]);
   }
   function exportAccountsPdf() {
-    const accounts=state.accounts.filter(account=>account.type!=='ROOT').slice().sort((a,b)=>String(a.path||'').localeCompare(String(b.path||''),'it'));
+    const accounts=state.accounts.filter(account=>account.type!=='ROOT').slice().sort((a,b)=>String(a.path||'').localeCompare(String(b.path||''),appLocale()));
     const rows=accounts.map(account=>{
       const txCount=state.transactions.filter(tx=>tx.counterpartAccountId===account.id||tx.bankAccountId===account.id||(Array.isArray(tx.counterpartSplits)&&tx.counterpartSplits.some(split=>split.accountId===account.id))).length;
       const parent=account.parentId?accountById(account.parentId):null;
@@ -3348,7 +3374,7 @@
     }).join('');
     const summary=[['Patrimoniale',accounts.filter(a=>a.classification==='Patrimoniale').length],['Economica',accounts.filter(a=>a.classification==='Economica').length],['Tecnica',accounts.filter(a=>a.classification==='Tecnica').length]];
     const summaryHtml=summary.map(item=>'<div>Conti '+item[0].toLowerCase()+'<strong>'+item[1]+'</strong></div>').join('');
-    const content='<h1>Piano dei conti</h1><div class="sub">Esportazione completa · '+accounts.length+' conti · '+new Date().toLocaleDateString('it-IT')+'</div><div class="summary">'+summaryHtml+'</div><table><thead><tr><th>ID</th><th>Percorso conto</th><th>Tipo GnuCash</th><th>Classificazione</th><th>Gerarchia</th><th>Conto padre</th><th class="num account-movement-heading">Movimenti</th><th>Budget/Report</th><th>Mutuo</th><th>Ha sottoconti</th><th>Decorrenza nome</th><th>Tag</th><th>Storico denominazioni</th></tr></thead><tbody>'+(rows||'<tr><td colspan="13">Nessun conto presente.</td></tr>')+'</tbody></table><p class="foot">Il documento include i conti e i metadati attualmente presenti nell’archivio. I movimenti non sono esportati.</p>';
+    const content='<h1>Piano dei conti</h1><div class="sub">Esportazione completa · '+accounts.length+' conti · '+new Date().toLocaleDateString(appLocale())+'</div><div class="summary">'+summaryHtml+'</div><table><thead><tr><th>ID</th><th>Percorso conto</th><th>Tipo GnuCash</th><th>Classificazione</th><th>Gerarchia</th><th>Conto padre</th><th class="num account-movement-heading">Movimenti</th><th>Budget/Report</th><th>Mutuo</th><th>Ha sottoconti</th><th>Decorrenza nome</th><th>Tag</th><th>Storico denominazioni</th></tr></thead><tbody>'+(rows||'<tr><td colspan="13">Nessun conto presente.</td></tr>')+'</tbody></table><p class="foot">Il documento include i conti e i metadati attualmente presenti nell’archivio. I movimenti non sono esportati.</p>';
     printHtml('Piano-dei-conti',content,{reportToolbar:true,toolbarTitle:'Piano dei conti · esportazione PDF'});
   }
   function openAddAccount() {
@@ -3442,7 +3468,7 @@
       const continueImport = async (replaceDemo) => {
         const originalState = JSON.parse(JSON.stringify(state));
         if (replaceDemo) { state = { ...createDemoState(), accounts: defaultAccounts(), transactions: [], rules: [], demo: false, openingBalance: 0 }; }
-        const liquidAccounts=state.accounts.filter(isLiquidAccount).sort((a,b)=>a.path.localeCompare(b.path,'it'));
+        const liquidAccounts=state.accounts.filter(isLiquidAccount).sort((a,b)=>a.path.localeCompare(b.path,appLocale()));
         if(!liquidAccounts.length){state=originalState;renderAll();showNotice('Nessun conto liquido','Importa prima il Piano dei conti e riconcilia almeno un conto come Banca o Contanti.');return;}
         const unique = imported.filter(tx => !isDuplicate(tx));
         const duplicates = imported.length - unique.length;
@@ -3962,7 +3988,7 @@
     if (reportMode !== 'annual') return comparisons.map(c => ({ label: String(c.year), income: c.data.income, expense: c.data.expense }));
     const [year, selectedMonth] = monthSelection().split('-').map(Number);
     const cutoff = year === new Date().getFullYear() ? new Date().getMonth() : 11;
-    const labels = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
+    const labels = Array.from({ length: 12 }, (_, month) => new Intl.DateTimeFormat(appLocale(), { month: 'short' }).format(new Date(2020, month, 1)));
     return labels.slice(0, cutoff + 1).map((label, month) => {
       const dayEnd = year === new Date().getFullYear() && month === new Date().getMonth() ? new Date().getDate() : new Date(year, month + 1, 0).getDate();
       const totals = cashFlowTotals(periodTransactions(year, month, month, dayEnd));
@@ -3977,7 +4003,7 @@
     const parts = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Grafico di entrate e uscite">`];
     for (let i = 0; i <= 4; i++) {
       const y = top + chartHeight * i / 4, val = max * (1 - i / 4);
-      parts.push(`<line x1="${left}" y1="${y}" x2="${width - right}" y2="${y}" stroke="#dce5e2"/><text x="${left - 7}" y="${y + 4}" text-anchor="end" font-size="10" fill="#657671">${Math.round(val).toLocaleString('it-IT')}</text>`);
+      parts.push(`<line x1="${left}" y1="${y}" x2="${width - right}" y2="${y}" stroke="#dce5e2"/><text x="${left - 7}" y="${y + 4}" text-anchor="end" font-size="10" fill="#657671">${Math.round(val).toLocaleString(appLocale())}</text>`);
     }
     rows.forEach((row, i) => {
       const cx = left + slot * (i + .5), h1 = row.income / max * chartHeight, h2 = row.expense / max * chartHeight;
@@ -4083,7 +4109,7 @@
     const reportToolbar = showToolbar ? '<div class="report-toolbar"><div class="report-toolbar-actions"><button type="button" id="reportPrintAction">STAMPA/ESPORTA PDF</button><button type="button" id="reportCloseAction">CHIUDI SCHEDA</button></div><div class="report-toolbar-title"><strong>'+safeText(options.toolbarTitle || 'Report Gestione C/C')+'</strong><span>Anteprima del documento</span></div></div>' : '';
     const reportScript = showToolbar ? '' : `<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250));</script>`;
     printWindow.document.open();
-    printWindow.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeText(title)}</title><style>@page{size:A4;margin:15mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#213330;margin:0}h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:20px 0 8px}.sub{color:#667772;margin-bottom:18px}.summary{display:flex;gap:12px;margin:14px 0}.summary div{border:1px solid #dce5e2;padding:10px;flex:1}.summary strong{display:block;font-size:15px;margin-top:5px}.summary span{display:block;font-size:9px;color:#63736f;margin-top:4px}.chart{width:100%;margin:8px 0 18px;break-inside:avoid}.chart svg{display:block;width:100%;height:auto;max-height:100mm}table{width:100%;border-collapse:collapse;font-size:10px;margin:8px 0 16px}th,td{border-bottom:1px solid #dce5e2;text-align:left;padding:6px 5px}th{background:#f0f5f3;font-weight:700}td.num,th.num{text-align:right}.foot{font-size:9px;color:#647570;margin-top:16px}.report-toolbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:flex-start;gap:18px;padding:13px 18px;margin:0 0 22px;background:#f3f7f5;border-bottom:1px solid #dce5e2;font-family:Arial,sans-serif}.report-toolbar-title strong{display:block;font-size:13px}.report-toolbar-title span{display:block;margin-top:3px;color:#71817c;font-size:10px}.report-toolbar-actions{display:flex;gap:8px;flex-shrink:0}.report-toolbar button{border:1px solid #cbdad5;border-radius:7px;background:#fff;color:#294d45;padding:9px 13px;font-size:12px;font-weight:650;cursor:pointer}.report-toolbar button:hover{background:#e6f1ed;border-color:#8eafa4}.report-document{max-width:1100px;margin:0 auto;padding:0 22px 28px}@media print{thead{display:table-header-group}table{width:100%;border-collapse:collapse;break-inside:auto;page-break-inside:auto}tr{break-inside:avoid;page-break-inside:avoid}td,th{padding:5px 4px}.statement-opening{break-inside:avoid;page-break-inside:avoid;margin:12px 0 18px;padding:10px 12px;border:1px solid #dce5e2;font-size:12px}.statement-opening strong{margin-left:12px;font-size:15px}.statement-ending{break-inside:avoid;page-break-inside:avoid;margin-top:18px}.statement-ending .summary{display:flex;gap:10px}.statement-ending .summary div{flex:1}.report-toolbar{display:none!important}.report-document{max-width:none;margin:0;padding:0}}@media(max-width:600px){.report-toolbar{align-items:flex-start;flex-direction:column}.report-toolbar-actions{width:100%}.report-toolbar button{flex:1}}.statement-opening{margin:12px 0 18px;padding:10px 12px;border:1px solid #dce5e2;border-radius:6px}.statement-opening strong{margin-left:12px;font-size:15px}.statement-ending{margin-top:20px}.statement-ending .summary{display:flex;gap:10px}.statement-ending .summary div{flex:1}</style></head><body>${reportToolbar}<main class="report-document">${content}<p class="foot">Creato da Gestione C/C · ${new Date().toLocaleString('it-IT')}</p></main>${reportScript}</body></html>`);
+    printWindow.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeText(title)}</title><style>@page{size:A4;margin:15mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#213330;margin:0}h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:20px 0 8px}.sub{color:#667772;margin-bottom:18px}.summary{display:flex;gap:12px;margin:14px 0}.summary div{border:1px solid #dce5e2;padding:10px;flex:1}.summary strong{display:block;font-size:15px;margin-top:5px}.summary span{display:block;font-size:9px;color:#63736f;margin-top:4px}.chart{width:100%;margin:8px 0 18px;break-inside:avoid}.chart svg{display:block;width:100%;height:auto;max-height:100mm}table{width:100%;border-collapse:collapse;font-size:10px;margin:8px 0 16px}th,td{border-bottom:1px solid #dce5e2;text-align:left;padding:6px 5px}th{background:#f0f5f3;font-weight:700}td.num,th.num{text-align:right}.foot{font-size:9px;color:#647570;margin-top:16px}.report-toolbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:flex-start;gap:18px;padding:13px 18px;margin:0 0 22px;background:#f3f7f5;border-bottom:1px solid #dce5e2;font-family:Arial,sans-serif}.report-toolbar-title strong{display:block;font-size:13px}.report-toolbar-title span{display:block;margin-top:3px;color:#71817c;font-size:10px}.report-toolbar-actions{display:flex;gap:8px;flex-shrink:0}.report-toolbar button{border:1px solid #cbdad5;border-radius:7px;background:#fff;color:#294d45;padding:9px 13px;font-size:12px;font-weight:650;cursor:pointer}.report-toolbar button:hover{background:#e6f1ed;border-color:#8eafa4}.report-document{max-width:1100px;margin:0 auto;padding:0 22px 28px}@media print{thead{display:table-header-group}table{width:100%;border-collapse:collapse;break-inside:auto;page-break-inside:auto}tr{break-inside:avoid;page-break-inside:avoid}td,th{padding:5px 4px}.statement-opening{break-inside:avoid;page-break-inside:avoid;margin:12px 0 18px;padding:10px 12px;border:1px solid #dce5e2;font-size:12px}.statement-opening strong{margin-left:12px;font-size:15px}.statement-ending{break-inside:avoid;page-break-inside:avoid;margin-top:18px}.statement-ending .summary{display:flex;gap:10px}.statement-ending .summary div{flex:1}.report-toolbar{display:none!important}.report-document{max-width:none;margin:0;padding:0}}@media(max-width:600px){.report-toolbar{align-items:flex-start;flex-direction:column}.report-toolbar-actions{width:100%}.report-toolbar button{flex:1}}.statement-opening{margin:12px 0 18px;padding:10px 12px;border:1px solid #dce5e2;border-radius:6px}.statement-opening strong{margin-left:12px;font-size:15px}.statement-ending{margin-top:20px}.statement-ending .summary{display:flex;gap:10px}.statement-ending .summary div{flex:1}</style></head><body>${reportToolbar}<main class="report-document">${content}<p class="foot">Creato da Gestione C/C · ${new Date().toLocaleString(appLocale())}</p></main>${reportScript}</body></html>`);
     printWindow.document.close();
     if (showToolbar) {
       const printButton = printWindow.document.getElementById('reportPrintAction');
@@ -4200,7 +4226,7 @@
     const [selectedYear] = monthSelection().split('-').map(Number);
     const now = new Date();
     const lastMonth = selectedYear === now.getFullYear() ? now.getMonth() : 11;
-    const monthLabels = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+    const monthLabels = Array.from({ length: 12 }, (_, month) => new Intl.DateTimeFormat(appLocale(), { month: 'long' }).format(new Date(2020, month, 1)));
     const trendRows = [['Mese', 'Entrate', 'Uscite', 'Saldo netto'], ...monthLabels.slice(0, lastMonth + 1).map((label, month) => {
       const dayEnd = selectedYear === now.getFullYear() && month === now.getMonth() ? now.getDate() : new Date(selectedYear, month + 1, 0).getDate();
       const totals = cashFlowTotals(periodTransactions(selectedYear, month, month, dayEnd));
