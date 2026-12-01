@@ -8,7 +8,7 @@
     'Previsioni': 'Forecast', 'Report': 'Reports', 'Piano dei conti': 'Chart of accounts', 'Regole apprese': 'Learned rules',
     'Impostazioni': 'Settings', 'Guida all’utilizzo': 'User guide', 'Archivio centralizzato': 'Central archive',
     'server domestico · accesso autenticato': 'Home server · authenticated access', 'MANUALE OPERATIVO': 'USER GUIDE',
-    'Nascondi importi per privacy': 'Hide amounts for privacy', 'Nascondi importi': 'Hide amounts', 'Lingua': 'Language', 'Lingua del programma': 'Application language',
+    'Nascondi importi per privacy': 'Hide amounts for privacy', 'Nascondi importi': 'Hide amounts', 'Tema': 'Appearance', 'Lingua': 'Language', 'Lingua del programma': 'Application language',
     'Consultazione personale': 'Personal account overview',
     'Caricamento dati…': 'Loading data…', 'PERIODO DI ANALISI': 'ANALYSIS PERIOD',
     'Saldo conto selezionato': 'Selected account balance', 'Saldo ricostruito dai movimenti': 'Balance reconstructed from transactions',

@@ -31,8 +31,11 @@ class MobileReadOnlyStructureTest(unittest.TestCase):
         self.assertIn('isinstance(v, (list, tuple))', self.server)
 
     def test_mobile_session_is_read_only_for_all_other_post_routes(self):
-        self.assertIn('active_session.get("role") == "readonly" and path not in {"/api/mobile/login", "/api/mobile/logout"}', self.server)
-        self.assertIn('urlparse(self.path).path != "/api/mobile/logout"', self.server)
+        self.assertIn('active_session.get("role") == "readonly" and path not in {"/api/mobile/login", "/api/mobile/logout", "/api/mobile/theme"}', self.server)
+        self.assertIn('urlparse(self.path).path not in ("/api/mobile/logout", "/api/mobile/theme")', self.server)
+        self.assertIn('if path in ("/api/ui/theme", "/api/mobile/theme"):', self.server)
+        self.assertIn('theme not in ("light", "dark")', self.server)
+        self.assertIn('integration_set_setting("ui_theme", theme)', self.server)
         self.assertIn('if item.get("role") != "readonly":', self.server)
 
     def test_mobile_state_endpoint_requires_readonly_role_and_projects_fields(self):
@@ -69,9 +72,9 @@ class MobileReadOnlyStructureTest(unittest.TestCase):
 
     def test_mobile_pages_and_assets_are_session_protected(self):
         self.assertIn('if path == "/mobile":', self.server)
-        self.assertIn('if path in ("/mobile.html", "/mobile.js", "/mobile.css", "/mobile.webmanifest"):', self.server)
+        self.assertIn('if path in ("/mobile.html", "/mobile.js", "/mobile.css", "/mobile.webmanifest", "/mobile-dark.webmanifest"):', self.server)
         for filename in ("mobile.html", "mobile.js", "mobile.css", "mobile.webmanifest",
-                         "mobile-login.html", "mobile-login.js", "mobile-login.css",
+                         "mobile-dark.webmanifest", "mobile-login.html", "mobile-login.js", "mobile-login.css",
                          "financial-engine.js", "service-worker.js"):
             self.assertTrue((WWW / filename).is_file(), filename)
         self.assertIn('"/mobile/service-worker.js"', self.server)

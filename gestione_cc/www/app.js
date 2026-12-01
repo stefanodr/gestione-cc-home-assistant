@@ -1,13 +1,47 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '2.1.41';
+  const APP_VERSION = '2.1.42';
   const GNUCASH_ACCOUNT_TYPES = Object.freeze(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','INCOME','EXPENSE','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
   const isGnuCashAccountType = type => GNUCASH_ACCOUNT_TYPES.includes(String(type || '').toUpperCase());
   let appLanguage = window.getAppLanguage?.() === 'en' ? 'en' : 'it';
   const appLocale = () => appLanguage === 'en' ? 'en-GB' : 'it-IT';
   let euro, shortEuro, reportNumber, reportShortNumber, amountInputFormat;
+  const currencyFormatterCache = new Map();
+  function normalizeCurrencyCode(value) {
+    return window.GestioneFinancialEngine?.normalizeCurrency(value) || (/^[A-Z]{3}$/.test(String(value || '').toUpperCase()) ? String(value).toUpperCase() : 'EUR');
+  }
+  function currencyFormatter(currency = 'EUR') {
+    const code = normalizeCurrencyCode(currency), locale = appLocale(), key = locale + ':' + code;
+    if (!currencyFormatterCache.has(key)) {
+      try { currencyFormatterCache.set(key, new Intl.NumberFormat(locale, { style: 'currency', currency: code, maximumFractionDigits: 2, useGrouping: true })); }
+      catch (_) { currencyFormatterCache.set(key, euro); }
+    }
+    return currencyFormatterCache.get(key);
+  }
+  function transactionCurrencyCode(tx) {
+    return normalizeCurrencyCode(tx?.nativeCurrency && tx?.nativeAmount !== undefined
+      ? tx.nativeCurrency : (tx?.currency || accountById(tx?.bankAccountId)?.currency || 'EUR'));
+  }
+  function transactionPostingCurrency(tx) {
+    // GnuCash split values use the transaction commodity, which can differ
+    // from the native commodity/quantity of the bank account posting.
+    return normalizeCurrencyCode(tx?.currency || transactionCurrencyCode(tx));
+  }
+  function transactionNativeAmount(tx) {
+    const value = tx?.nativeCurrency && tx?.nativeAmount !== undefined ? Number(tx.nativeAmount) : Number(tx?.amount);
+    return Number.isFinite(value) ? value : null;
+  }
+  function transactionAmountInEur(tx) {
+    const value = window.GestioneFinancialEngine?.transactionAmountInEur(tx || {});
+    return Number.isFinite(value) ? value : null;
+  }
+  function splitAmountInEur(split, tx) {
+    const value = window.GestioneFinancialEngine?.splitAmountInEur(split || {}, tx || {});
+    return Number.isFinite(value) ? value : null;
+  }
   function refreshLocaleFormatters() {
+    currencyFormatterCache.clear();
     const locale = appLocale();
     euro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 2, useGrouping: true });
     shortEuro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: true });
@@ -481,6 +515,10 @@
       showNotice('Google Drive scollegato', 'I file di backup già presenti nel tuo Drive sono rimasti intatti.');
     });
   }
+  window.addEventListener('app-theme-change', () => {
+    requestAnimationFrame(() => { if ($('#view-overview')?.classList.contains('active')) { renderOverview(); drawFlowChart(); } });
+  });
+
   async function initialize() {
     const retryButton = $('#retryAppLoading');
     setAppProgress(8, 'Connessione al database');
@@ -571,6 +609,7 @@
     if (!state.accounts) { state.accounts = defaultAccounts(); changed = true; }
     if (!state.transactions) { state.transactions = []; changed = true; }
     if (!state.rules) { state.rules = []; changed = true; }
+    if (window.GestioneFinancialEngine?.normalizeCurrencyMetadata(state)) changed = true;
     // Additive finance-feature state: preserve existing archives and unknown fields.
     if (!Array.isArray(state.budgets)) { state.budgets = []; changed = true; }
     if (!Array.isArray(state.budgetSnapshots)) { state.budgetSnapshots = []; changed = true; }
@@ -782,6 +821,12 @@
     $('#transactionBulkCounterpart')?.addEventListener('change', () => updateTransactionBulkUi());
     $('#applyBulkCounterpart')?.addEventListener('click', applyBulkCounterpartChange);
     $('#addManualTransaction')?.addEventListener('click', openManualTransaction);
+    $('#addCurrencyTransfer')?.addEventListener('click', openTransferModal);
+    $('#closeTransferModal')?.addEventListener('click', closeTransferModal);
+    $('#cancelTransferModal')?.addEventListener('click', closeTransferModal);
+    $('#saveCurrencyTransfer')?.addEventListener('click', saveCurrencyTransfer);
+    $('#transferSourceAccount')?.addEventListener('change', updateTransferCurrencyHints);
+    $('#transferTargetAccount')?.addEventListener('change', updateTransferCurrencyHints);
     $('#closeManualTransaction')?.addEventListener('click', closeManualTransaction);
     $('#cancelManualTransaction')?.addEventListener('click', closeManualTransaction);
     $('#manualBankAccount')?.addEventListener('change', populateManualCounterAccounts);
@@ -926,8 +971,9 @@
     if (state.savedFilters.some(f => f.id === current)) picker.value = current;
   }
   function searchAccountAllocation(tx, accountId) {
-    if (accountId === 'all') return { matches: true, amount: Number(tx.amount) || 0, labels: [] };
-    if (tx.bankAccountId === accountId) return { matches: true, amount: Number(tx.amount) || 0, labels: [] };
+    const transactionEur = transactionAmountInEur(tx);
+    if (accountId === 'all') return { matches: true, amount: transactionEur ?? 0, labels: [] };
+    if (tx.bankAccountId === accountId) return { matches: true, amount: transactionEur ?? 0, labels: [] };
     const splits = Array.isArray(tx.counterpartSplits) ? tx.counterpartSplits : [];
     if (splits.length) {
       const isWithinSelectedAccount = splitAccountId => {
@@ -943,10 +989,12 @@
       if (!matched.length) return { matches: false, amount: 0, labels: [] };
       // Nel riparto il valore è opposto al movimento bancario: lo invertiamo
       // per mostrare l'importo e il segno dal punto di vista dell'entrata/uscita.
-      return { matches: true, amount: -matched.reduce((sum, split) => sum + (Number(split.value) || 0), 0),
+      const converted = matched.map(split => splitAmountInEur(split, tx));
+      if (converted.some(value => value === null)) return { matches: true, amount: 0, labels: matched.map(split => accountLabel(split.accountId)), unconverted: true };
+      return { matches: true, amount: -converted.reduce((sum, value) => sum + value, 0),
         labels: matched.map(split => accountLabel(split.accountId)) };
     }
-    if (tx.counterpartAccountId === accountId) return { matches: true, amount: Number(tx.amount) || 0, labels: [] };
+    if (tx.counterpartAccountId === accountId) return { matches: true, amount: transactionEur ?? 0, labels: [] };
     return { matches: false, amount: 0, labels: [] };
   }
   function runAdvancedSearch() {
@@ -1170,8 +1218,8 @@
       if(tx.status!=='confirmed'||String(tx.date||'').slice(0,7)!==month)continue;
       const splits=Array.isArray(tx.counterpartSplits)&&tx.counterpartSplits.length?tx.counterpartSplits:null;
       if(splits){
-        for(const split of splits)addExpense(split.accountId,Math.abs(Number(split.value)||0));
-      } else addExpense(tx.counterpartAccountId,Math.abs(Number(tx.amount)||0));
+        for(const split of splits){const value=splitAmountInEur(split,tx);if(value!==null)addExpense(split.accountId,Math.abs(value));}
+      } else {const value=transactionAmountInEur(tx);if(value!==null)addExpense(tx.counterpartAccountId,Math.abs(value));}
     }
     return totals;
   }
@@ -1196,8 +1244,11 @@
     for (const tx of state.transactions) {
       if (tx.status !== 'confirmed' || String(tx.date || '').slice(0, 7) !== month) continue;
       const splits = Array.isArray(tx.counterpartSplits) && tx.counterpartSplits.length ? tx.counterpartSplits : null;
-      if (splits) for (const split of splits) { if (split.accountId === accountId) total += Math.abs(Number(split.value) || 0); }
-      else if (tx.counterpartAccountId === accountId) total += Math.abs(Number(tx.amount) || 0);
+      if (splits) for (const split of splits) {
+        if (split.accountId === accountId) { const valueEur = splitAmountInEur(split, tx); if (valueEur !== null) total += Math.abs(valueEur); }
+      } else if (tx.counterpartAccountId === accountId) {
+        const valueEur = transactionAmountInEur(tx); if (valueEur !== null) total += Math.abs(valueEur);
+      }
     }
     return Math.round((total + Number.EPSILON) * 100) / 100;
   }
@@ -1228,7 +1279,7 @@
       const variableHistory = sourceMonths.map(key => {
         const actual=budgetActualDirect(key,account.id);
         const realizedFixed=state.recurringRules.filter(rule=>rule.active&&rule.categoryId===account.id&&Number(rule.amount)<0)
-          .reduce((sum,rule)=>sum+state.transactions.filter(tx=>tx.status==='confirmed'&&String(tx.date||'').slice(0,7)===key&&String(tx.date||'')>=String(rule.historyStartDate||rule.startDate||'')&&transactionMatchesRecurringRule(tx,rule)).reduce((subtotal,tx)=>subtotal+Math.abs(Number(tx.amount)||0),0),0);
+          .reduce((sum,rule)=>sum+state.transactions.filter(tx=>tx.status==='confirmed'&&String(tx.date||'').slice(0,7)===key&&String(tx.date||'')>=String(rule.historyStartDate||rule.startDate||'')&&transactionMatchesRecurringRule(tx,rule)).reduce((subtotal,tx)=>{const value=transactionAmountInEur(tx);return subtotal+(value===null?0:Math.abs(value));},0),0);
         return Math.max(0,actual-realizedFixed);
       });
       const variable = variableHistory.reduce((sum,value)=>sum+value,0)/Math.max(1,variableHistory.length);
@@ -1373,9 +1424,11 @@
     const target=normalize(rule.description);
     const tolerance=Math.max(1,Math.abs(Number(rule.amount)||0)*0.05);
     const splits=Array.isArray(tx.counterpartSplits)?tx.counterpartSplits:[];
-    const relevantAmount=rule.categoryId&&splits.length
-      ? splits.filter(split=>split.accountId===rule.categoryId).reduce((sum,split)=>sum+Math.abs(Number(split.value)||0),0)
-      : Math.abs(Number(tx.amount)||0);
+    const relevantValues=rule.categoryId&&splits.length
+      ? splits.filter(split=>split.accountId===rule.categoryId).map(split=>splitAmountInEur(split,tx))
+      : [transactionAmountInEur(tx)];
+    if(!relevantValues.length||relevantValues.some(value=>value===null))return false;
+    const relevantAmount=relevantValues.reduce((sum,value)=>sum+Math.abs(value),0);
     return tx.status==='confirmed' && tx.bankAccountId===(rule.bankAccountId||rule.accountId) &&
       Math.abs(relevantAmount-Math.abs(Number(rule.amount)||0))<=tolerance &&
       Boolean(target) && normalize(transactionDescription(tx)||transactionCausale(tx))===target;
@@ -1413,19 +1466,21 @@
   }
   function forecastTransactionFlow(tx,selectedIds) {
     if(tx.status!=='confirmed'||tx.status==='duplicate')return 0;
+    const amountEur=transactionAmountInEur(tx);
+    if(amountEur===null)return 0;
     const bankSelected=selectedIds.has(tx.bankAccountId);
     const splits=Array.isArray(tx.counterpartSplits)&&tx.counterpartSplits.length?tx.counterpartSplits:null;
     if(splits){
       const selectedCounterparts=splits.filter(split=>selectedIds.has(split.accountId)&&isLiquidAccount(accountById(split.accountId)));
-      if(bankSelected)return (Number(tx.amount)||0)+selectedCounterparts.reduce((sum,split)=>sum+(Number(split.value)||0),0);
-      return selectedCounterparts.reduce((sum,split)=>sum+(Number(split.value)||0),0);
+      const counterpartEur=selectedCounterparts.reduce((sum,split)=>{const value=splitAmountInEur(split,tx);return sum+(value===null?0:value);},0);
+      if(bankSelected)return amountEur+counterpartEur;
+      return counterpartEur;
     }
     if(bankSelected){
       if(selectedIds.has(tx.counterpartAccountId)&&isLiquidAccount(accountById(tx.counterpartAccountId)))return 0;
-      return Number(tx.amount)||0;
+      return amountEur;
     }
-    // The selected account is the counterpart of a transaction booked on an excluded account.
-    if(selectedIds.has(tx.counterpartAccountId)&&isLiquidAccount(accountById(tx.counterpartAccountId)))return -(Number(tx.amount)||0);
+    if(selectedIds.has(tx.counterpartAccountId)&&isLiquidAccount(accountById(tx.counterpartAccountId)))return -amountEur;
     return 0;
   }
   function median(values) {
@@ -1448,7 +1503,8 @@
       const description=transactionDescription(tx)||transactionCausale(tx);if(!description)continue;
       const counterpart=tx.counterpartSplits?.length===1?tx.counterpartSplits[0].accountId:tx.counterpartAccountId;
       if(!counterpart)continue;
-      const key=[normalize(description),tx.bankAccountId||'',counterpart,Math.sign(Number(tx.amount)||0)].join('|');
+      const amountEur=transactionAmountInEur(tx);if(amountEur===null)continue;
+      const key=[normalize(description),tx.bankAccountId||'',counterpart,Math.sign(amountEur)].join('|');
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(tx);
     }
@@ -1465,12 +1521,14 @@
       // per frequenze più ravvicinate restano necessarie almeno tre occorrenze.
       if(candidate.frequency!=='yearly'&&sorted.length<3)continue;
       if(candidate.error > (candidate.frequency === 'yearly' && sorted.length === 2 ? 0.15 : 0.22))continue;
-      const amounts=sorted.map(tx=>Math.abs(Number(tx.amount)||0)).sort((a,b)=>a-b),am= Math.floor(amounts.length/2);
+      const amounts=sorted.map(tx=>transactionAmountInEur(tx)).filter(value=>value!==null).map(Math.abs).sort((a,b)=>a-b),am= Math.floor(amounts.length/2);
       const amountMagnitude=amounts.length%2?amounts[am]:(amounts[am-1]+amounts[am])/2;
       if(!amountMagnitude)continue;
       const amountDeviation=amounts.reduce((sum,value)=>sum+Math.abs(value-amountMagnitude),0)/amounts.length/amountMagnitude;
       if(amountDeviation>0.35)continue;
-      const amount=Math.sign(Number(sorted[sorted.length-1].amount)||1)*amountMagnitude;
+      const latestAmountEur=transactionAmountInEur(sorted[sorted.length-1]);
+      if(latestAmountEur===null)continue;
+      const amount=Math.sign(latestAmountEur||1)*amountMagnitude;
       const last=sorted[sorted.length-1].date,next=new Date(last+'T12:00:00');
       next.setDate(next.getDate()+Math.round(candidate.days));
       const description=transactionDescription(sorted[0])||transactionCausale(sorted[0]);
@@ -1505,11 +1563,13 @@
     // Match the Overview balance at the end of the latest closed month for the selected account scope.
     const liquidIds=new Set(state.accounts.filter(isLiquidAccount).map(account=>account.id));
     const allLiquidSelected=liquidIds.size>0&&[...liquidIds].every(id=>ids.has(id));
-    const openingBase=allLiquidSelected||ids.has(state.bankAccountId)?Number(state.openingBalance)||0:0;
+    const mainAccountCurrency=normalizeCurrencyCode(accountById(state.bankAccountId)?.currency||'EUR');
+    const openingBase=(allLiquidSelected||ids.has(state.bankAccountId))&&mainAccountCurrency==='EUR'?(Number(state.openingBalance)||0):0;
     const openingTransactions=state.transactions.filter(tx=>String(tx.date||'')<=cutoff&&tx.status!=='duplicate'&&(allLiquidSelected||ids.has(tx.bankAccountId)));
-    const openingBalance=Math.round((openingBase+openingTransactions.reduce((sum,tx)=>sum+(Number(tx.amount)||0),0)+Number.EPSILON)*100)/100;
+    const openingBalance=Math.round((openingBase+openingTransactions.reduce((sum,tx)=>{const value=transactionAmountInEur(tx);return sum+(value===null?0:value);},0)+Number.EPSILON)*100)/100;
     const openingBalanceUnknown=accounts
-      .filter(account=>account.id!==state.bankAccountId&&account.openingBalance==null)
+      .filter(account=>(account.id!==state.bankAccountId&&account.openingBalance==null)||
+        (account.id===state.bankAccountId&&mainAccountCurrency!=='EUR'&&Number(state.openingBalance||0)!==0))
       .map(account=>account.path||account.name||account.id);
     const categories=state.accounts.filter(a=>a.hierarchyType!=='Mastro'&&
       (['INCOME','EXPENSE'].includes(a.type)||(a.classification==='Patrimoniale'&&a.includeInBudget===true&&!isLiquidAccount(a))));
@@ -1521,8 +1581,9 @@
       for(const tx of state.transactions){
         if(tx.status!=='confirmed'||String(tx.date||'').slice(0,7)!==month||!isLiquidAccount(accountById(tx.bankAccountId)))continue;
         if(scopeIds&&!scopeIds.has(String(tx.bankAccountId)))continue;
-        if(tx.counterpartSplits?.length){for(const split of tx.counterpartSplits)if(split.accountId===accountId)total+=Math.abs(Number(split.value)||0);}
-        else if(tx.counterpartAccountId===accountId)total+=Math.abs(Number(tx.amount)||0);
+        if(tx.counterpartSplits?.length){
+          for(const split of tx.counterpartSplits)if(split.accountId===accountId){const value=splitAmountInEur(split,tx);if(value!==null)total+=Math.abs(value);}
+        } else if(tx.counterpartAccountId===accountId){const value=transactionAmountInEur(tx);if(value!==null)total+=Math.abs(value);}
       }
       return Math.round((total+Number.EPSILON)*100)/100;
     };
@@ -1829,22 +1890,26 @@
       (account.classification === 'Patrimoniale' && (account.includeInBudget === true || isMortgageAccount(account)))));
   }
   function cashFlowTotals(transactions) {
-    let income = 0, expense = 0, transfers = 0;
+    let income = 0, expense = 0, transfers = 0, unconvertedCount = 0;
     for (const tx of transactions) {
-      if (tx.amount > 0) income += tx.amount;
-      else expense += Math.abs(tx.amount);
+      const amountEur = transactionAmountInEur(tx);
+      if (amountEur === null) { unconvertedCount++; continue; }
+      if (amountEur > 0) income += amountEur;
+      else expense += Math.abs(amountEur);
       if (Array.isArray(tx.counterpartSplits) && tx.counterpartSplits.length) {
-        const transferParts = tx.counterpartSplits.filter(split => {
+        for (const split of tx.counterpartSplits) {
           const account = accountById(split.accountId);
-          return account?.classification === 'Patrimoniale' && !isMortgageAccount(account);
-        });
-        transfers += transferParts.reduce((sum, split) => sum + Math.abs(split.value), 0);
+          if (account?.classification !== 'Patrimoniale' || isMortgageAccount(account)) continue;
+          const splitEur = splitAmountInEur(split, tx);
+          if (splitEur !== null) transfers += Math.abs(splitEur);
+          else unconvertedCount++;
+        }
       } else {
         const account = accountById(tx.counterpartAccountId);
-        if (account?.classification === 'Patrimoniale' && !isMortgageAccount(account)) transfers += Math.abs(tx.amount);
+        if (account?.classification === 'Patrimoniale' && !isMortgageAccount(account)) transfers += Math.abs(amountEur);
       }
     }
-    return { income, expense, net: income - expense, transfers };
+    return { income, expense, net: income - expense, transfers, unconvertedCount };
   }
   function monthSelection() { return $('#monthPicker').value || localDateKey(new Date()).slice(0, 7); }
   function monthComparisons(monthKey) {
@@ -1919,9 +1984,23 @@
     const accountFilter = (isPhone ? $('#mobileAccountPicker')?.value : null) || state.reportAccountId || state.bankAccountId || 'all';
     const transactions = state.transactions.filter(tx => tx.date <= cutoff && tx.status !== 'duplicate' &&
       (accountFilter === 'all' || String(tx.bankAccountId || '') === String(accountFilter)));
-    const openingBase = accountFilter === 'all' || String(accountFilter) === String(state.bankAccountId || '')
-      ? Number(state.openingBalance || 0) : 0;
-    return { balance: openingBase + transactions.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0), transactions, cutoff, monthKey };
+    const allAccounts = accountFilter === 'all';
+    const selectedAccount = allAccounts ? null : accountById(accountFilter);
+    const currency = allAccounts ? 'EUR' : normalizeCurrencyCode(selectedAccount?.currency || 'EUR');
+    const mainAccountCurrency = normalizeCurrencyCode(accountById(state.bankAccountId)?.currency || 'EUR');
+    const openingBase = accountFilter === 'all'
+      ? (mainAccountCurrency === 'EUR' ? Number(state.openingBalance || 0) : 0)
+      : String(accountFilter) === String(state.bankAccountId || '') ? Number(state.openingBalance || 0) : 0;
+    const movementBalance = transactions.reduce((sum, tx) => {
+      if (!allAccounts) {
+        const txCurrency = transactionCurrencyCode(tx);
+        const nativeAmount = transactionNativeAmount(tx);
+        return txCurrency === currency && nativeAmount !== null ? sum + nativeAmount : sum;
+      }
+      const valueEur = transactionAmountInEur(tx);
+      return valueEur === null ? sum : sum + valueEur;
+    }, 0);
+    return { balance: openingBase + movementBalance, transactions, cutoff, monthKey, currency };
   }
 
   function renderAll() {
@@ -1953,7 +2032,7 @@
     $('#netMetric').textContent = euro.format(current.net);
     $('#netMetric').className = current.net >= 0 ? 'amount-in' : 'amount-out';
     const balance = currentAccountBalance(monthSelection());
-    $('#balanceMetric').textContent = euro.format(balance.balance);
+    $('#balanceMetric').textContent = currencyFormatter(balance.currency).format(balance.balance);
     $('#balanceMetric').className = balance.balance >= 0 ? 'amount-in' : 'amount-out';
     const latestBalanceDate = balance.transactions.map(tx => parseDate(tx.date)).filter(Boolean).sort().at(-1);
     $('#balanceFootnote').textContent = `periodo ${monthName(balance.monthKey)} · saldo al ${formatDate(balance.cutoff)}${latestBalanceDate ? ` · ultimo movimento ${formatDate(latestBalanceDate)}` : ' · nessun movimento importato'}`;
@@ -1979,11 +2058,16 @@
   }
   function renderCategoryBars(transactions) {
     const totals = new Map();
-    for (const tx of transactions) {
-      const account = accountById(tx.counterpartAccountId);
-      if (account?.type !== 'EXPENSE') continue;
+    const add = (accountId, amount) => {
+      const account = accountById(accountId);
+      if (account?.type !== 'EXPENSE' || amount === null) return;
       const label = account.name;
-      totals.set(label, (totals.get(label) || 0) + Math.abs(tx.amount));
+      totals.set(label, (totals.get(label) || 0) + Math.abs(amount));
+    };
+    for (const tx of transactions) {
+      if (tx.counterpartSplits?.length) {
+        for (const split of tx.counterpartSplits) add(split.accountId, splitAmountInEur(split, tx));
+      } else add(tx.counterpartAccountId, transactionAmountInEur(tx));
     }
     const rows = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
     const max = Math.max(1, ...rows.map(r => r[1]));
@@ -1992,7 +2076,7 @@
   function renderPendingPreview() {
     const pending = pendingTransactions().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
     $('#pendingBadge').textContent = `${pendingTransactions().length} da rivedere`;
-    $('#pendingPreview').innerHTML = pending.length ? pending.map(tx => `<div class="pending-item"><div><div class="pending-name">${safeText(transactionDescription(tx) || transactionCausale(tx) || 'Movimento importato')}</div><div class="pending-date">${formatDate(tx.date)}</div></div><div class="pending-amount ${tx.amount >= 0 ? 'amount-in' : 'amount-out'}">${euro.format(tx.amount)}</div><div class="pending-suggest">Suggerimento: ${safeText(tx.suggestionLabel || 'da classificare')}</div></div>`).join('') : '<div class="empty-inline">Ottimo: non ci sono movimenti in attesa.</div>';
+    $('#pendingPreview').innerHTML = pending.length ? pending.map(tx => { const amount=transactionNativeAmount(tx)??tx.amount,currency=transactionCurrencyCode(tx); return `<div class="pending-item"><div><div class="pending-name">${safeText(transactionDescription(tx) || transactionCausale(tx) || 'Movimento importato')}</div><div class="pending-date">${formatDate(tx.date)}</div></div><div class="pending-amount ${amount >= 0 ? 'amount-in' : 'amount-out'}">${currencyFormatter(currency).format(amount)}</div><div class="pending-suggest">Suggerimento: ${safeText(tx.suggestionLabel || 'da classificare')}</div></div>`; }).join('') : '<div class="empty-inline">Ottimo: non ci sono movimenti in attesa.</div>';
   }
   function drawFlowChart() {
     const comps = monthComparisons(monthSelection());
@@ -2303,7 +2387,9 @@
           ? `<button class="row-action row-action-review" data-edit-tx="${safeText(item.id)}">Rivedi</button> <button class="row-action row-action-split" data-split-tx="${safeText(item.id)}">Ripartisci</button>`
           : `<button class="row-action row-action-split" data-split-tx="${safeText(item.id)}">Dividi</button> <button class="row-action row-action-review" data-confirm-tx="${safeText(item.id)}">Conferma</button>`;
       const attachmentCount = Number(attachmentCounts[item.id] || 0);
-      return `<tr><td class="tx-select-cell">${selectionCell}</td><td class="date-cell">${formatDate(item.date)}</td><td class="name-cell"><span class="name-primary"><strong>${primaryLabel}</strong>${safeText(primaryText)}</span>${causaleRow}</td><td class="amount-cell ${item.amount >= 0 ? 'amount-in' : 'amount-out'}">${euro.format(item.amount)}</td><td><span class="name-secondary">${safeText(accountPathAt(accountById(item.bankAccountId), item.date))}</span></td><td>${accountCell}</td><td><span class="confidence ${confidenceClass}">${confidenceLabel}</span></td><td><span class="status-chip ${item.counterpartSplits?.length > 1 ? 'status-confirmed' : item.status === 'confirmed' ? 'status-confirmed' : 'status-pending'}">${item.counterpartSplits?.length > 1 ? 'Suddiviso' : item.status === 'confirmed' ? 'Confermato' : 'Da rivedere'}</span></td><td class="transaction-actions">${actions} <span class="attachment-action-wrap"><button class="row-action" data-attachments-tx="${safeText(item.id)}">Allegati</button><span class="attachment-count-badge ${attachmentCount ? '' : 'hidden'}" aria-label="${attachmentCount} allegati">${attachmentCount}</span></span> <button class="row-action" data-history-tx="${safeText(item.id)}">Storico</button> <button class="row-action row-action-danger" data-delete-tx="${safeText(item.id)}">Elimina</button></td></tr>`;
+      const displayAmount = transactionNativeAmount(item);
+      const displayCurrency = transactionCurrencyCode(item);
+      return `<tr><td class="tx-select-cell">${selectionCell}</td><td class="date-cell">${formatDate(item.date)}</td><td class="name-cell"><span class="name-primary"><strong>${primaryLabel}</strong>${safeText(primaryText)}</span>${causaleRow}</td><td class="amount-cell ${displayAmount >= 0 ? 'amount-in' : 'amount-out'}">${currencyFormatter(displayCurrency).format(displayAmount ?? item.amount)}</td><td><span class="name-secondary">${safeText(accountPathAt(accountById(item.bankAccountId), item.date))}</span></td><td>${accountCell}</td><td><span class="confidence ${confidenceClass}">${confidenceLabel}</span></td><td><span class="status-chip ${item.counterpartSplits?.length > 1 ? 'status-confirmed' : item.status === 'confirmed' ? 'status-confirmed' : 'status-pending'}">${item.counterpartSplits?.length > 1 ? 'Suddiviso' : item.status === 'confirmed' ? 'Confermato' : 'Da rivedere'}</span></td><td class="transaction-actions">${actions} <span class="attachment-action-wrap"><button class="row-action" data-attachments-tx="${safeText(item.id)}">Allegati</button><span class="attachment-count-badge ${attachmentCount ? '' : 'hidden'}" aria-label="${attachmentCount} allegati">${attachmentCount}</span></span> <button class="row-action" data-history-tx="${safeText(item.id)}">Storico</button> <button class="row-action row-action-danger" data-delete-tx="${safeText(item.id)}">Elimina</button></td></tr>`;
     }).join('');
     $$('[data-select-tx]', body).forEach(input => input.addEventListener('change', () => {
       if (input.checked) transactionSelection.add(input.dataset.selectTx);
@@ -2497,6 +2583,76 @@
     const accounts = state.accounts.filter(a => !['ROOT', 'TRADING'].includes(a.type)).sort((a, b) => a.path.localeCompare(b.path, appLocale(), { sensitivity: 'base' }));
     list.innerHTML = accounts.map(a => `<option value="${safeText(accountDisplayLabel(a))}"></option>`).join('');
   }
+  function transferRateField(id, currency) {
+    const field = $(id), foreign = normalizeCurrencyCode(currency) !== 'EUR';
+    if (!field) return;
+    field.disabled = !foreign; field.required = foreign;
+    if (!foreign) field.value = '1';
+    else if (field.value === '1') field.value = '';
+  }
+  function updateTransferCurrencyHints() {
+    const source = accountById($('#transferSourceAccount')?.value);
+    const target = accountById($('#transferTargetAccount')?.value);
+    transferRateField('#transferSourceRate', source?.currency || 'EUR');
+    transferRateField('#transferTargetRate', target?.currency || 'EUR');
+    if ($('#transferSourceHint')) $('#transferSourceHint').textContent = 'Valuta origine: ' + normalizeCurrencyCode(source?.currency || 'EUR');
+    if ($('#transferTargetHint')) $('#transferTargetHint').textContent = 'Valuta destinazione: ' + normalizeCurrencyCode(target?.currency || 'EUR');
+  }
+  function openTransferModal() {
+    const accounts = state.accounts.filter(isLiquidAccount).sort((a,b)=>a.path.localeCompare(b.path,appLocale()));
+    const options = accounts.map(account => '<option value="' + safeText(account.id) + '">' +
+      safeText(accountDisplayLabel(account)) + ' · ' + safeText(normalizeCurrencyCode(account.currency || 'EUR')) + '</option>').join('');
+    $('#transferSourceAccount').innerHTML = options;
+    $('#transferTargetAccount').innerHTML = options;
+    const preferred = state.reportAccountId || state.bankAccountId;
+    if (accounts.some(account => account.id === preferred)) $('#transferSourceAccount').value = preferred;
+    const other = accounts.find(account => account.id !== $('#transferSourceAccount').value);
+    if (other) $('#transferTargetAccount').value = other.id;
+    $('#transferDate').value = localDateKey(new Date());
+    $('#transferDescription').value = 'Trasferimento tra conti';
+    $('#transferSourceAmount').value = ''; $('#transferTargetAmount').value = '';
+    $('#transferFee').value = '0'; $('#transferSourceRate').value = ''; $('#transferTargetRate').value = '';
+    const fees = state.accounts.filter(account => account.type === 'EXPENSE' && account.hierarchyType !== 'Mastro')
+      .sort((a,b)=>a.path.localeCompare(b.path,appLocale()));
+    $('#transferFeeAccount').innerHTML = '<option value="">Seleziona categoria commissioni…</option>' +
+      fees.map(account => '<option value="' + safeText(account.id) + '">' + safeText(accountDisplayLabel(account)) + '</option>').join('');
+    updateTransferCurrencyHints(); $('#transferModal').classList.remove('hidden');
+  }
+  function closeTransferModal() { $('#transferModal').classList.add('hidden'); }
+  async function saveCurrencyTransfer() {
+    const date = $('#transferDate').value, source = accountById($('#transferSourceAccount').value);
+    const target = accountById($('#transferTargetAccount').value);
+    const sourceAmount = parseAmount($('#transferSourceAmount').value);
+    const targetAmount = parseAmount($('#transferTargetAmount').value);
+    const fee = parseAmount($('#transferFee').value || '0');
+    const sourceRate = normalizeCurrencyCode(source?.currency || 'EUR') === 'EUR' ? 1 : Number(String($('#transferSourceRate').value || '').replace(',', '.'));
+    const targetRate = normalizeCurrencyCode(target?.currency || 'EUR') === 'EUR' ? 1 : Number(String($('#transferTargetRate').value || '').replace(',', '.'));
+    const feeAccountId = $('#transferFeeAccount').value || null;
+    const description = $('#transferDescription').value.trim() || 'Trasferimento tra conti';
+    if (!date || !source || !target || source.id === target.id || !Number.isFinite(sourceAmount) || sourceAmount <= 0 ||
+        !Number.isFinite(targetAmount) || targetAmount <= 0 || !Number.isFinite(fee) || fee < 0) {
+      showNotice('Dati trasferimento incompleti', 'Seleziona due conti diversi e inserisci entrambi gli importi in valuta nativa.'); return;
+    }
+    if ((normalizeCurrencyCode(source.currency || 'EUR') !== 'EUR' && (!Number.isFinite(sourceRate) || sourceRate <= 0)) ||
+        (normalizeCurrencyCode(target.currency || 'EUR') !== 'EUR' && (!Number.isFinite(targetRate) || targetRate <= 0))) {
+      showNotice('Cambio storico mancante', 'Inserisci il cambio EUR per unità della valuta sia del conto origine sia del conto destinazione.'); return;
+    }
+    if (fee > 0 && !feeAccountId) { showNotice('Categoria commissioni mancante', 'Se il trasferimento prevede una commissione, seleziona la categoria di spesa da utilizzare.'); return; }
+    try {
+      const pair = window.GestioneFinancialEngine.createTransferPair({ id: uid('fx'), date, sourceAccount: source,
+        targetAccount: target, sourceAmount, targetAmount, sourceExchangeRateToEur: sourceRate,
+        targetExchangeRateToEur: targetRate, fee, feeAccountId, description });
+      state.transactions.push(...pair);
+      if (!await saveState()) {
+        const ids = new Set(pair.map(item => item.id));
+        state.transactions = state.transactions.filter(item => !ids.has(item.id));
+        showNotice('Trasferimento non salvato', 'Il server non ha confermato il salvataggio. I due movimenti sono stati annullati.'); return;
+      }
+      closeTransferModal(); renderAll();
+      showNotice('Trasferimento registrato', 'Sono stati creati i due movimenti collegati, con i cambi storici e le eventuali commissioni.');
+    } catch (error) { showNotice('Trasferimento non valido', error?.message || 'Controlla gli importi e i cambi inseriti.'); }
+  }
+
   function openManualTransaction() {
     const banks = state.accounts.filter(isLiquidAccount).sort((a, b) => a.path.localeCompare(b.path, appLocale()));
     $('#manualBankAccount').innerHTML = banks.map(a => `<option value="${safeText(a.id)}">${safeText(accountDisplayLabel(a))}</option>`).join('');
@@ -2504,6 +2660,8 @@
     if (selected && banks.some(a => a.id === selected)) $('#manualBankAccount').value = selected;
     $('#manualDate').value = localDateKey(new Date());
     $('#manualPayee').value = ''; $('#manualAmount').value = '';
+    $('#manualExchangeRate').value = '';
+    updateManualCurrencyFields();
     populateManualCounterAccounts();
     $('#manualTransactionModal').classList.remove('hidden');
     $('#manualPayee').focus();
@@ -2512,19 +2670,43 @@
     refreshAccountSearchOptions();
   }
   function closeManualTransaction() { $('#manualTransactionModal').classList.add('hidden'); }
+  function updateManualCurrencyFields() {
+    const account = accountById($('#manualBankAccount')?.value);
+    const currency = normalizeCurrencyCode(account?.currency || 'EUR');
+    const rateField = $('#manualExchangeRate'), rateLabel = $('#manualCurrencyHint');
+    if (!rateField || !rateLabel) return;
+    const foreign = currency !== 'EUR';
+    rateField.disabled = !foreign;
+    rateField.required = foreign;
+    if (!foreign) rateField.value = '1';
+    else if (rateField.value === '1') rateField.value = '';
+    rateLabel.textContent = foreign
+      ? 'Valuta del conto: ' + currency + '. Inserisci quanti EUR vale 1 ' + currency + ' alla data del movimento.'
+      : 'Valuta del conto: EUR. Il cambio è fissato a 1.';
+  }
+  $('#manualBankAccount')?.addEventListener('change', updateManualCurrencyFields);
   $('#manualAmount')?.addEventListener('focus', event => ungroupAmountField(event.currentTarget));
   $('#manualAmount')?.addEventListener('blur', event => groupAmountField(event.currentTarget));
   async function saveManualTransaction() {
     const date = $('#manualDate').value, payee = $('#manualPayee').value.trim();
     const amount = parseAmount($('#manualAmount').value), bankAccountId = $('#manualBankAccount').value;
+    const bankAccount = accountById(bankAccountId);
+    const currency = normalizeCurrencyCode(bankAccount?.currency || 'EUR');
+    const exchangeRateToEur = currency === 'EUR' ? 1 : Number(String($('#manualExchangeRate').value || '').replace(',', '.'));
     const counterpartText = $('#manualCounterAccount').value.trim();
     const chosenCounterpart = counterpartText ? state.accounts.find(a => normalize(a.path) === normalize(counterpartText)) : null;
     const counterpartAccountId = chosenCounterpart?.id || null;
     if (!date || !payee || !bankAccountId || !Number.isFinite(amount) || amount === 0) {
       showNotice('Completa il movimento', 'Inserisci data, descrizione, conto corrente e un importo diverso da zero.'); return;
     }
+    if (currency !== 'EUR' && (!Number.isFinite(exchangeRateToEur) || exchangeRateToEur <= 0)) {
+      showNotice('Cambio mancante', 'Per un movimento in valuta estera inserisci il controvalore in EUR di una unità della valuta alla data del movimento.'); return;
+    }
     if (counterpartText && (!counterpartAccountId || counterpartAccountId === bankAccountId)) { showNotice('Scegli una voce valida', 'Digita una categoria e selezionala dall’elenco alfabetico, oppure lascia il campo vuoto.'); return; }
-    const tx = { id: uid('m'), date, amount, payee, memo: '', bankAccountId, counterpartAccountId, counterpartSplits: counterpartAccountId ? [{ accountId: counterpartAccountId, value: -amount, memo: '' }] : [], status: counterpartAccountId ? 'confirmed' : 'pending', confidence: counterpartAccountId ? 1 : 0.1, source: 'manual' };
+    const amountEur = window.GestioneFinancialEngine.amountInEur({ amount, currency, exchangeRateToEur });
+    const tx = { id: uid('m'), date, amount, currency, exchangeRateToEur, amountEur, payee, memo: '', bankAccountId, counterpartAccountId,
+      counterpartSplits: counterpartAccountId ? [{ accountId: counterpartAccountId, value: -amount, currency, exchangeRateToEur, valueEur: -amountEur, memo: '' }] : [],
+      status: counterpartAccountId ? 'confirmed' : 'pending', confidence: counterpartAccountId ? 1 : 0.1, source: 'manual' };
     state.transactions.push(tx);
     if (counterpartAccountId) learnRule('payee', payee, counterpartAccountId);
     closeManualTransaction(); await saveState(); renderAll();
@@ -2544,7 +2726,13 @@
     const select = $(`.account-select[data-tx="${CSS.escape(id)}"]`);
     const accountId = select ? state.accounts.find(a => normalize(a.path) === normalize(select.value))?.id : tx.suggestionId;
     if (!accountId) { showNotice('Scegli un conto', 'Seleziona il conto di contropartita prima di confermare.'); return; }
-    tx.counterpartAccountId = accountId; tx.counterpartSplits = [{ accountId, value: -tx.amount, memo: tx.memo || '' }]; tx.suggestionId = accountId; tx.status = 'confirmed'; tx.confidence = 1;
+    tx.counterpartAccountId = accountId;
+    const txCurrency = transactionPostingCurrency(tx), splitValue = -tx.amount;
+    const splitEur = window.GestioneFinancialEngine?.splitAmountInEur({ value: splitValue, currency: txCurrency, exchangeRateToEur: tx.exchangeRateToEur }, tx);
+    tx.counterpartSplits = [{ accountId, value: splitValue, currency: txCurrency,
+      ...(Number.isFinite(splitEur) ? { valueEur: splitEur } : {}),
+      ...(Number.isFinite(Number(tx.exchangeRateToEur)) ? { exchangeRateToEur: Number(tx.exchangeRateToEur) } : {}), memo: tx.memo || '' }];
+    tx.suggestionId = accountId; tx.status = 'confirmed'; tx.confidence = 1;
     learnRule('payee', tx.payee, accountId);
     learnRule('memo', tx.memo, accountId);
     state.transactions.filter(other => other.status === 'pending').forEach(other => {
@@ -2559,7 +2747,8 @@
     refreshAccountSearchOptions();
     splitEditingId = id;
     $('#splitTitle').textContent = tx.payee || 'Movimento importato';
-    $('#splitSubtitle').textContent = `${formatDate(tx.date)} · ${tx.amount < 0 ? 'suddividi l’uscita' : 'suddividi l’entrata'} di ${euro.format(Math.abs(tx.amount))} tra una o più voci. La somma da assegnare è ${euro.format(-tx.amount)}.`;
+    const txCurrency = transactionPostingCurrency(tx), txFormatter = currencyFormatter(txCurrency);
+    $('#splitSubtitle').textContent = `${formatDate(tx.date)} · ${tx.amount < 0 ? 'suddividi l’uscita' : 'suddividi l’entrata'} di ${txFormatter.format(Math.abs(tx.amount))} tra una o più voci. La somma da assegnare è ${txFormatter.format(-tx.amount)}.`;
     const rows = tx.counterpartSplits?.length ? tx.counterpartSplits : [{ accountId: tx.counterpartAccountId || tx.suggestionId || defaultCounterAccount(tx.amount), value: -tx.amount, memo: tx.memo || '' }];
     $('#splitRows').innerHTML = rows.map(row => splitRowHtml(row)).join('');
     $('#splitModal').classList.remove('hidden');
@@ -2586,9 +2775,10 @@
     const rows = $$('.split-row', $('#splitRows'));
     const amounts = rows.map(row => parseAmount($('.split-amount', row).value));
     const total = amounts.reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0);
-    $('#splitTotal').textContent = euro.format(total);
+    const formatter = currencyFormatter(transactionCurrencyCode(tx));
+    $('#splitTotal').textContent = formatter.format(total);
     const remaining = -tx.amount - total;
-    $('#splitRemaining').textContent = euro.format(remaining);
+    $('#splitRemaining').textContent = formatter.format(remaining);
     $('#splitRemaining').className = Math.abs(remaining) <= .005 ? 'split-balance-ok' : 'split-balance-missing';
     const complete = rows.length > 0 && rows.every((row, index) => {
       const path = $('.split-account-search', row).value.trim();
@@ -2605,11 +2795,15 @@
     const splits = $$('.split-row', $('#splitRows')).map(row => {
       const selectedPath = $('.split-account-search', row).value.trim();
       const account = state.accounts.find(a => normalize(a.path) === normalize(selectedPath));
-      return { accountId: account?.id || '', value: parseAmount($('.split-amount', row).value), memo: tx.memo || '' };
+      const value = parseAmount($('.split-amount', row).value), currency = transactionPostingCurrency(tx);
+      const valueEur = window.GestioneFinancialEngine?.splitAmountInEur({ value, currency, exchangeRateToEur: tx.exchangeRateToEur }, tx);
+      return { accountId: account?.id || '', value, currency,
+        ...(Number.isFinite(valueEur) ? { valueEur } : {}),
+        ...(Number.isFinite(Number(tx.exchangeRateToEur)) ? { exchangeRateToEur: Number(tx.exchangeRateToEur) } : {}), memo: tx.memo || '' };
     });
     if (splits.some(s => !s.accountId || s.accountId === tx.bankAccountId || !Number.isFinite(s.value) || s.value === 0)) { showNotice('Completa le righe', 'Per ogni riga seleziona una categoria dall’elenco e inserisci un importo diverso da zero.'); return; }
     const sum = splits.reduce((total, s) => total + s.value, 0);
-    if (Math.abs(sum + tx.amount) > .005) { showNotice('Il riparto non quadra', `La somma deve essere ${euro.format(-tx.amount)}; la differenza è ${euro.format(-tx.amount - sum)}.`); return; }
+    if (Math.abs(sum + tx.amount) > .005) { const formatter = currencyFormatter(transactionPostingCurrency(tx)); showNotice('Il riparto non quadra', `La somma deve essere ${formatter.format(-tx.amount)}; la differenza è ${formatter.format(-tx.amount - sum)}.`); return; }
     tx.counterpartSplits = splits; tx.counterpartAccountId = splits.length === 1 ? splits[0].accountId : null; tx.suggestionId = tx.counterpartAccountId; tx.status = 'confirmed'; tx.confidence = 1;
     if (splits.length === 1) { learnRule('payee', tx.payee, splits[0].accountId); learnRule('memo', tx.memo, splits[0].accountId); }
     $('#splitModal').classList.add('hidden'); await saveState(); renderAll();
@@ -2693,17 +2887,19 @@
       const visited = new Set();
       while (account && !visited.has(String(account.id))) {
         visited.add(String(account.id));
-        if (isReportExpenseAccount(account)) {
-          totals.set(account.id, (totals.get(account.id) || 0) + amount);
-        }
+        if (isReportExpenseAccount(account)) totals.set(account.id, (totals.get(account.id) || 0) + amount);
         account = account.parentId ? accountById(account.parentId) : null;
       }
     };
     for (const tx of transactions) {
       if (tx.counterpartSplits?.length) {
-        for (const split of tx.counterpartSplits) addExpenseWithAncestors(split.accountId, split.value);
+        for (const split of tx.counterpartSplits) {
+          const valueEur = splitAmountInEur(split, tx);
+          if (valueEur !== null) addExpenseWithAncestors(split.accountId, valueEur);
+        }
       } else {
-        addExpenseWithAncestors(tx.counterpartAccountId, tx.amount);
+        const valueEur = transactionAmountInEur(tx);
+        if (valueEur !== null) addExpenseWithAncestors(tx.counterpartAccountId, valueEur);
       }
     }
     return totals;
@@ -2713,12 +2909,12 @@
     for (const tx of transactions) {
       if (tx.counterpartSplits?.length) {
         for (const split of tx.counterpartSplits) {
-          const account = accountById(split.accountId);
-          if (account?.type === 'INCOME') totals.set(account.id, (totals.get(account.id) || 0) + Math.abs(Number(split.value) || 0));
+          const account = accountById(split.accountId), valueEur = splitAmountInEur(split, tx);
+          if (account?.type === 'INCOME' && valueEur !== null) totals.set(account.id, (totals.get(account.id) || 0) + Math.abs(valueEur));
         }
       } else {
-        const account = accountById(tx.counterpartAccountId);
-        if (account?.type === 'INCOME') totals.set(account.id, (totals.get(account.id) || 0) + Math.abs(tx.amount));
+        const account = accountById(tx.counterpartAccountId), valueEur = transactionAmountInEur(tx);
+        if (account?.type === 'INCOME' && valueEur !== null) totals.set(account.id, (totals.get(account.id) || 0) + Math.abs(valueEur));
       }
     }
     return totals;
@@ -2749,7 +2945,7 @@
     const deviations = reportDeviationRows(comparisons);
     const averageDeviations = deviations.filter(row => row.delta >= 0.01).sort((a, b) => b.delta - a.delta);
     $('#reportTopExpenses').innerHTML = averageDeviations.length ? averageDeviations.slice(0, 5).map((row, i) => `<div class="report-top-expense"><span class="report-rank">${i + 1}</span><span class="report-expense-name">${safeText(row.name)}</span><strong class="${row.delta < 0 ? 'amount-out' : 'amount-in'}">${row.delta > 0 ? '+' : '−'}${euro.format(Math.abs(row.delta))} (${row.percent === null ? 'n.d.' : `${row.percent > 0 ? '+' : ''}${row.percent.toFixed(0)}%`})</strong></div>`).join('') : (appLanguage === 'en' ? '<div class="empty-inline">There are not enough classified expenses to calculate a deviation from the average.</div>' : '<div class="empty-inline">Non ci sono spese classificate sufficienti per calcolare uno scostamento dalla media.</div>');
-    const unclassifiedTotal = comparisons[0].tx.filter(reportExpenseIsUnclassified).reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+    const unclassifiedTotal = comparisons[0].tx.filter(reportExpenseIsUnclassified).reduce((sum, tx) => sum + reportExpenseAmount(tx), 0);
     const largest = averageDeviations[0];
     const deviationNote = appLanguage === 'en'
       ? (largest ? `${largest.name} is ${largest.delta >= 0 ? 'above' : 'below'} the average for other periods in the same year by ${euro.format(Math.abs(largest.delta))}${largest.percent === null ? '' : ` (${Math.abs(largest.percent).toFixed(0)}%)`}.` : 'No expenses exceed the average of the other available periods in the same year.')
@@ -2760,11 +2956,22 @@
   }
   function signedEuro(value) { return `${value > 0 ? '+' : value < 0 ? '−' : ''}${euro.format(Math.abs(value))}`; }
   function economicExpenseAmount(tx) {
-    if (tx.counterpartSplits?.length) return tx.counterpartSplits.reduce((sum, split) => sum + (isReportExpenseAccount(accountById(split.accountId)) ? Math.abs(Number(split.value) || 0) : 0), 0);
-    return isReportExpenseAccount(accountById(tx.counterpartAccountId)) ? Math.abs(tx.amount) : 0;
+    if (tx.counterpartSplits?.length) return tx.counterpartSplits.reduce((sum, split) => {
+      if (!isReportExpenseAccount(accountById(split.accountId))) return sum;
+      const value=splitAmountInEur(split,tx); return sum+(value===null?0:Math.abs(value));
+    }, 0);
+    if (!isReportExpenseAccount(accountById(tx.counterpartAccountId))) return 0;
+    const value=transactionAmountInEur(tx); return value===null?0:Math.abs(value);
   }
-  function reportExpenseIsUnclassified(tx) { return tx.status === 'pending' && tx.amount < 0 && !tx.counterpartAccountId && !tx.counterpartSplits?.length; }
-  function reportExpenseAmount(tx) { return economicExpenseAmount(tx) || (reportExpenseIsUnclassified(tx) ? Math.abs(tx.amount) : 0); }
+  function reportExpenseIsUnclassified(tx) {
+    const value=transactionAmountInEur(tx);
+    return tx.status === 'pending' && value !== null && value < 0 && !tx.counterpartAccountId && !tx.counterpartSplits?.length;
+  }
+  function reportExpenseAmount(tx) {
+    if(tx.counterpartSplits?.length||tx.counterpartAccountId)return economicExpenseAmount(tx);
+    const value=reportExpenseIsUnclassified(tx)?transactionAmountInEur(tx):null;
+    return value===null?0:Math.abs(value);
+  }
 
   function aggregateDeviationRows(rows) {
     // economicExpenseTotals stores each movement on its account and every
@@ -2924,8 +3131,20 @@
       const tags=Array.isArray(a.tags)?a.tags:[];
       const tagMarkup=tags.length?'<small class="account-tags">'+tags.map(tag=>'<span>'+safeText(tag)+'</span>').join('')+'</small>':'';
       const typeOptions = (isGnuCashAccountType(a.type) ? '' : `<option value="${safeText(a.type || '')}" selected>${safeText(a.type || 'Da verificare')} · tipo attuale</option>`) + GNUCASH_ACCOUNT_TYPES.map(type => `<option value="${type}" ${type === String(a.type || '').toUpperCase() ? 'selected' : ''}>${safeText(accountTypeLabel(type))} · ${type}</option>`).join('');
-      return `<tr><td class="account-path-cell" title="${safeText(a.path)}"><strong class="account-path-name">${safeText(a.path)}</strong>${tagMarkup}<div class="account-row-actions"><button class="row-action" data-rename-account="${safeText(a.id)}">Rinomina</button><button class="row-action" data-tags-account="${safeText(a.id)}">Tag</button></div></td><td><select data-gnucash-type-account="${safeText(a.id)}" aria-label="Tipo GnuCash di ${safeText(a.path)}" style="max-width:210px;padding:6px;border:1px solid #dce5e2;border-radius:6px;background:var(--panel,#fff);color:var(--text,#17212b)">${typeOptions}</select></td><td><span class="account-class ${cls}">${safeText(a.classification || 'Da verificare')}</span></td><td><select data-hierarchy-account="${safeText(a.id)}" aria-label="Classificazione gerarchica di ${safeText(a.path)}" style="max-width:190px;padding:6px;border:1px solid #dce5e2;border-radius:6px">${options}</select><small style="display:block;color:#71817d">${a.hasChildren ? (a.hasDirectMovements ? 'Ha sottoconti e movimenti diretti' : 'Ha sottoconti') : 'Conto senza sottoconti'}</small></td><td class="num account-movement-cell">${txCount > 0 ? '<button type="button" class="account-movement-count" data-account-movements="'+safeText(a.id)+'" aria-label="Apri '+txCount+' movimenti di '+safeText(a.path)+'">'+txCount+'</button>' : '0'}</td><td>${budgetEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-budget-include-account="'+safeText(a.id)+'" '+(a.includeInBudget===true?'checked':'')+' > Includi nel Budget/Report</label>' : '—'}</td><td>${mortgageEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-mortgage-account="'+safeText(a.id)+'" '+(a.mortgage===true?'checked':'')+'> Mutuo</label>' : '—'}</td><td><button type="button" class="row-action row-action-danger" data-delete-account="'+safeText(a.id)+'">Elimina</button></td></tr>`;
+      const currencyCode = normalizeCurrencyCode(a.currency || 'EUR');
+      const currencyCell = ['ASSET','BANK','CASH','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','CREDIT','LIABILITY','EQUITY','CREDITLINE'].includes(String(a.type || '').toUpperCase())
+        ? `<input type="text" value="${safeText(currencyCode)}" maxlength="3" data-account-currency="${safeText(a.id)}" aria-label="Valuta ${safeText(a.path)}" style="width:64px;text-transform:uppercase" ${txCount > 0 ? 'disabled title="Valuta bloccata: il conto ha movimenti storici"' : ''}>`
+        : '—';
+      return `<tr><td class="account-path-cell" title="${safeText(a.path)}"><strong class="account-path-name">${safeText(a.path)}</strong>${tagMarkup}<div class="account-row-actions"><button class="row-action" data-rename-account="${safeText(a.id)}">Rinomina</button><button class="row-action" data-tags-account="${safeText(a.id)}">Tag</button></div></td><td>${currencyCell}</td><td><select data-gnucash-type-account="${safeText(a.id)}" aria-label="Tipo GnuCash di ${safeText(a.path)}" style="max-width:210px;padding:6px;border:1px solid #dce5e2;border-radius:6px;background:var(--panel,#fff);color:var(--text,#17212b)">${typeOptions}</select></td><td><span class="account-class ${cls}">${safeText(a.classification || 'Da verificare')}</span></td><td><select data-hierarchy-account="${safeText(a.id)}" aria-label="Classificazione gerarchica di ${safeText(a.path)}" style="max-width:190px;padding:6px;border:1px solid #dce5e2;border-radius:6px">${options}</select><small style="display:block;color:#71817d">${a.hasChildren ? (a.hasDirectMovements ? 'Ha sottoconti e movimenti diretti' : 'Ha sottoconti') : 'Conto senza sottoconti'}</small></td><td class="num account-movement-cell">${txCount > 0 ? '<button type="button" class="account-movement-count" data-account-movements="'+safeText(a.id)+'" aria-label="Apri '+txCount+' movimenti di '+safeText(a.path)+'">'+txCount+'</button>' : '0'}</td><td>${budgetEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-budget-include-account="'+safeText(a.id)+'" '+(a.includeInBudget===true?'checked':'')+' > Includi nel Budget/Report</label>' : '—'}</td><td>${mortgageEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-mortgage-account="'+safeText(a.id)+'" '+(a.mortgage===true?'checked':'')+'> Mutuo</label>' : '—'}</td><td><button type="button" class="row-action row-action-danger" data-delete-account="'+safeText(a.id)+'">Elimina</button></td></tr>`;
     }).join('');
+    $('#accountsBody').querySelectorAll('[data-account-currency]').forEach(input => input.addEventListener('change', async () => {
+      const account = accountById(input.dataset.accountCurrency), next = String(input.value || '').trim().toUpperCase();
+      if (!account || !/^[A-Z]{3}$/.test(next)) { showNotice('Valuta non valida', 'Inserisci un codice valuta ISO di tre lettere, ad esempio EUR, USD o CHF.'); renderAccounts(); return; }
+      if (accountMovementCount(account.id) > 0) { showNotice('Valuta bloccata', 'Non modificare la valuta di un conto con movimenti storici.'); renderAccounts(); return; }
+      const previous = account.currency || 'EUR'; account.currency = next;
+      if (!await saveState()) { account.currency = previous; showNotice('Modifica non salvata', 'La valuta precedente è stata ripristinata.'); }
+      renderAccounts();
+    }));
     $('#accountsBody').querySelectorAll('[data-account-movements]').forEach(button=>button.addEventListener('click',()=>openAccountMovements(button.dataset.accountMovements)));
     // Associa ogni pulsante direttamente al conto della stessa riga renderizzata.
     // Non dipendiamo da dataset/attributi HTML per recuperare l'ID da eliminare.
@@ -3270,6 +3489,7 @@
       const idCol=col([/^id( esterno| conto| account)?$/,/^guid$/,/^account id$/,/^codice conto$/,/^codice$/]);
       const budgetCol=col([/^includi nel budget$/,/^budget$/,/^include in budget$/]);
       const mortgageCol=col([/^mutuo$/,/^mortgage$/,/^finanziamento$/]);
+      const currencyCol=col([/^valuta$/,/^currency$/,/^commodity$/]);
       if(pathCol<0)throw new Error('Manca la colonna Percorso conto o Nome conto: indica il nome completo del conto, mantenendo la gerarchia con i due punti. Nessun conto è stato importato.');
       if(typeCol<0&&classCol<0)throw new Error('Manca la colonna Tipo GnuCash o Classificazione. Aggiungi una delle due colonne e ripeti l’importazione. Nessun conto è stato importato.');
       const parsed=[];
@@ -3279,7 +3499,8 @@
         const rawClass=classCol>=0?String(row[classCol]??'').trim():'';
         const type=externalAccountType(rawType,path,rawClass);
         const mortgageGuess=/mutuo|finanziamento|prestito/.test(normalize(path))&&!accountImportIsLiquid({type,path});
-        const item={path,type,rawType,rawClass,externalId:idCol>=0?String(row[idCol]??'').trim():'',
+        const rawCurrency=currencyCol>=0?String(row[currencyCol]??'').trim().toUpperCase():'';
+        const item={path,type,rawType,rawClass,currency:/^[A-Z]{3}$/.test(rawCurrency)?rawCurrency:'EUR',externalId:idCol>=0?String(row[idCol]??'').trim():'',
           includeInBudget:budgetCol>=0?externalBoolean(row[budgetCol])??mortgageGuess:mortgageGuess,
           mortgage:mortgageCol>=0?externalBoolean(row[mortgageCol])??mortgageGuess:mortgageGuess,generatedParent:false};
         const old=parsed.find(x=>normalize(x.path)===normalize(path));
@@ -3351,6 +3572,7 @@
             const parentPath=item.path.split(':').slice(0,-1).join(':'),parent=parentPath?byPath.get(normalize(parentPath)):state.accounts.find(x=>x.type==='ROOT');
             if(parentPath&&!parent)throw new Error('Conto padre mancante per "'+item.path+'".');
             const account={id:uid('a'),name:item.path.split(':').pop(),path:item.path,type:item.type,classification:classifyType(item.type),parentId:parent?.id||'root',includeInBudget:item.includeInBudget===true,mortgage:item.mortgage===true,importSource:source,importGeneratedParent:item.generatedParent===true};
+            if(['ASSET','BANK','CASH','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','CREDIT','LIABILITY','EQUITY','CREDITLINE','TRADING'].includes(String(item.type).toUpperCase()))account.currency=normalizeCurrencyCode(item.currency||'EUR');
             if(item.externalId)account.externalAccountIds=[{source,id:item.externalId}];
             state.accounts.push(account);byPath.set(key,account);added.push(account);
           }
@@ -3376,10 +3598,10 @@
   }
   function downloadAccountTemplate() {
     const accounts=state.accounts.filter(a=>a.type!=='ROOT').slice().sort((a,b)=>String(a.path||'').localeCompare(String(b.path||''),appLocale()));
-    const rows=[['ID esterno','Percorso conto','Tipo GnuCash','Classificazione','Includi nel budget','Mutuo'],...accounts.map(a=>[
+    const rows=[['ID esterno','Percorso conto','Tipo GnuCash','Valuta','Classificazione','Includi nel budget','Mutuo'],...accounts.map(a=>[
       (a.externalAccountIds||[]).find(x=>x.source===a.importSource)?.id||a.sourceAccountId||'',a.path||a.name||'',a.type||'ASSET',
-      a.classification||classifyType(a.type||'ASSET'),a.includeInBudget===true?'Sì':'No',a.mortgage===true?'Sì':'No'])];
-    downloadXlsx('Modello-piano-dei-conti-ContiChiari.xlsx',[{name:'Piano dei conti',rows,widths:[24,52,22,24,22,14],headerRow:0,autoFilter:true}]);
+      a.currency||'EUR',a.classification||classifyType(a.type||'ASSET'),a.includeInBudget===true?'Sì':'No',a.mortgage===true?'Sì':'No'])];
+    downloadXlsx('Modello-piano-dei-conti-ContiChiari.xlsx',[{name:'Piano dei conti',rows,widths:[24,52,22,12,24,22,14],headerRow:0,autoFilter:true}]);
   }
   function exportAccountsPdf() {
     const accounts=state.accounts.filter(account=>account.type!=='ROOT').slice().sort((a,b)=>String(a.path||'').localeCompare(String(b.path||''),appLocale()));
@@ -3388,15 +3610,16 @@
       const parent=account.parentId?accountById(account.parentId):null;
       const tags=Array.isArray(account.tags)?account.tags.join(', '):'';
       const history=Array.isArray(account.nameHistory)?account.nameHistory.map(item=>[item.path,item.from?'dal '+formatDate(item.from):'',item.to?'al '+formatDate(item.to):''].filter(Boolean).join(' ')).join(' · '):'';
-      return '<tr><td>'+safeText(account.id||'—')+'</td><td>'+safeText(account.path||account.name||'')+'</td><td>'+safeText(account.type||'—')+'</td><td>'+safeText(account.classification||'—')+'</td><td>'+safeText(account.hierarchyType||'—')+' · '+(account.hierarchyTypeSource==='manuale'?'manuale':'automatico')+'</td><td>'+safeText(parent?.path||'—')+'</td><td class="num">'+txCount+'</td><td>'+(account.includeInBudget===true?'Sì':'No')+'</td><td>'+(account.mortgage===true?'Sì':'No')+'</td><td>'+safeText(account.hasChildren?'Sì':'No')+'</td><td>'+safeText(account.validFrom?formatDate(account.validFrom):'—')+'</td><td>'+safeText(tags||'—')+'</td><td>'+safeText(history||'—')+'</td></tr>';
+      return '<tr><td>'+safeText(account.id||'—')+'</td><td>'+safeText(account.path||account.name||'')+'</td><td>'+safeText(account.currency||'—')+'</td><td>'+safeText(account.type||'—')+'</td><td>'+safeText(account.classification||'—')+'</td><td>'+safeText(account.hierarchyType||'—')+' · '+(account.hierarchyTypeSource==='manuale'?'manuale':'automatico')+'</td><td>'+safeText(parent?.path||'—')+'</td><td class="num">'+txCount+'</td><td>'+(account.includeInBudget===true?'Sì':'No')+'</td><td>'+(account.mortgage===true?'Sì':'No')+'</td><td>'+safeText(account.hasChildren?'Sì':'No')+'</td><td>'+safeText(account.validFrom?formatDate(account.validFrom):'—')+'</td><td>'+safeText(tags||'—')+'</td><td>'+safeText(history||'—')+'</td></tr>';
     }).join('');
     const summary=[['Patrimoniale',accounts.filter(a=>a.classification==='Patrimoniale').length],['Economica',accounts.filter(a=>a.classification==='Economica').length],['Tecnica',accounts.filter(a=>a.classification==='Tecnica').length]];
     const summaryHtml=summary.map(item=>'<div>Conti '+item[0].toLowerCase()+'<strong>'+item[1]+'</strong></div>').join('');
-    const content='<h1>Piano dei conti</h1><div class="sub">Esportazione completa · '+accounts.length+' conti · '+new Date().toLocaleDateString(appLocale())+'</div><div class="summary">'+summaryHtml+'</div><table><thead><tr><th>ID</th><th>Percorso conto</th><th>Tipo GnuCash</th><th>Classificazione</th><th>Gerarchia</th><th>Conto padre</th><th class="num account-movement-heading">Movimenti</th><th>Budget/Report</th><th>Mutuo</th><th>Ha sottoconti</th><th>Decorrenza nome</th><th>Tag</th><th>Storico denominazioni</th></tr></thead><tbody>'+(rows||'<tr><td colspan="13">Nessun conto presente.</td></tr>')+'</tbody></table><p class="foot">Il documento include i conti e i metadati attualmente presenti nell’archivio. I movimenti non sono esportati.</p>';
+    const content='<h1>Piano dei conti</h1><div class="sub">Esportazione completa · '+accounts.length+' conti · '+new Date().toLocaleDateString(appLocale())+'</div><div class="summary">'+summaryHtml+'</div><table><thead><tr><th>ID</th><th>Percorso conto</th><th>Valuta</th><th>Tipo GnuCash</th><th>Classificazione</th><th>Gerarchia</th><th>Conto padre</th><th class="num account-movement-heading">Movimenti</th><th>Budget/Report</th><th>Mutuo</th><th>Ha sottoconti</th><th>Decorrenza nome</th><th>Tag</th><th>Storico denominazioni</th></tr></thead><tbody>'+(rows||'<tr><td colspan="14">Nessun conto presente.</td></tr>')+'</tbody></table><p class="foot">Il documento include i conti e i metadati attualmente presenti nell’archivio. I movimenti non sono esportati.</p>';
     printHtml('Piano-dei-conti',content,{reportToolbar:true,toolbarTitle:'Piano dei conti · esportazione PDF'});
   }
   function openAddAccount() {
     $('#accountNameInput').value = '';
+    $('#accountCurrencyInput').value = 'EUR';
     $('#accountEconomicCheckbox').checked = false;
     $('#accountEconomicTypeWrap').classList.add('hidden');
     $('#accountEconomicType').value = 'EXPENSE';
@@ -3427,7 +3650,8 @@
     const parentGuess = parentPath ? state.accounts.find(account => normalize(account.path) === normalize(parentPath)) : null;
     const economic = $('#accountEconomicCheckbox').checked;
     const type = economic ? ($('#accountEconomicType').value === 'INCOME' ? 'INCOME' : 'EXPENSE') : 'ASSET';
-    const account = { id: uid('a'), name: parts.at(-1), path, type, classification: classifyType(type), parentId: parentGuess?.id || 'root' };
+    const currency = normalizeCurrencyCode($('#accountCurrencyInput').value || 'EUR');
+    const account = { id: uid('a'), name: parts.at(-1), path, type, classification: classifyType(type), parentId: parentGuess?.id || 'root', ...(type === 'ASSET' ? { currency } : {}) };
     state.accounts.push(account);
     const saved = await saveState();
     if (!saved) {
@@ -3823,7 +4047,16 @@
     const doc = parseXml(text);
     const all = [...doc.getElementsByTagName('*')];
     const accountNodes = all.filter(el => el.localName === 'account' && childText(el, 'name') !== null && childText(el, 'type') !== null);
-    const rawAccounts = accountNodes.map(el => ({ id: childText(el, 'id'), name: childText(el, 'name'), type: String(childText(el, 'type') || '').toUpperCase(), parentId: childText(el, 'parent') }));
+    const rawAccounts = accountNodes.map(el => {
+      const commodity = directChild(el, 'commodity');
+      const commoditySpace = String(childText(commodity, 'space') || '').toUpperCase();
+      const commodityId = String(childText(commodity, 'id') || '').toUpperCase();
+      const type = String(childText(el, 'type') || '').toUpperCase();
+      const monetaryType = ['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE'].includes(type);
+      const currency = monetaryType && ['ISO4217', 'CURRENCY'].includes(commoditySpace) && /^[A-Z]{3}$/.test(commodityId) ? commodityId : null;
+      return { id: childText(el, 'id'), name: childText(el, 'name'), type,
+        parentId: childText(el, 'parent'), commoditySpace, commodityId, ...(currency ? { currency } : {}) };
+    });
     const rawById = new Map(rawAccounts.map(a => [a.id, a]));
     const pathMemo = new Map();
     const getPath = (id, stack = new Set()) => {
@@ -3842,15 +4075,67 @@
       const description = childText(node, 'description') || '';
       const posted = directChild(node, 'date-posted');
       const date = parseDate(childText(posted, 'date'));
+      const transactionCurrencyNode = directChild(node, 'currency');
+      const transactionCurrencySpace = String(childText(transactionCurrencyNode, 'space') || '').toUpperCase();
+      const transactionCurrency = String(childText(transactionCurrencyNode, 'id') || 'EUR').toUpperCase();
       const splitsNode = directChild(node, 'splits');
       const splitNodes = [...(splitsNode?.children || [])].filter(el => el.localName === 'split');
-      const splits = splitNodes.map(sp => ({ accountId: childText(sp, 'account'), value: parseRational(childText(sp, 'value')), memo: childText(sp, 'memo') || '' })).filter(s => s.accountId && Number.isFinite(s.value));
-      const bankSplits = splits.filter(s => isLiquidAccount(accountsById.get(s.accountId)));
+      const splits = splitNodes.map(sp => ({
+        accountId: childText(sp, 'account'),
+        value: parseRational(childText(sp, 'value')),
+        quantity: parseRational(childText(sp, 'quantity')),
+        memo: childText(sp, 'memo') || ''
+      })).filter(split => split.accountId && Number.isFinite(split.value));
+      const bankSplits = splits.filter(split => isLiquidAccount(accountsById.get(split.accountId)));
       for (const bankSplit of bankSplits) {
-        const counterpart = splits.filter(s => s !== bankSplit);
-        const uniqueIds = [...new Set(counterpart.map(s => s.accountId))];
+        const bankAccount = accountsById.get(bankSplit.accountId);
+        const bankCurrency = String(bankAccount?.currency || transactionCurrency || 'EUR').toUpperCase();
+        let exchangeRateToEur = transactionCurrency === 'EUR' ? 1 : null;
+        if (transactionCurrency !== 'EUR') {
+          const euroSplit = bankCurrency === 'EUR' && Number.isFinite(bankSplit.quantity) && bankSplit.value !== 0
+            ? bankSplit
+            : splits.find(split => {
+                const account = accountsById.get(split.accountId);
+                return (account?.currency === 'EUR' || (account?.commoditySpace === 'ISO4217' && account?.commodityId === 'EUR')) &&
+                  Number.isFinite(split.quantity) && split.value !== 0;
+              });
+          if (euroSplit) {
+            const candidateRate = Math.abs(euroSplit.quantity / euroSplit.value);
+            if (Number.isFinite(candidateRate) && candidateRate > 0) exchangeRateToEur = candidateRate;
+          }
+        }
+        const amountEur = Number.isFinite(exchangeRateToEur)
+          ? Math.round((bankSplit.value * exchangeRateToEur + Number.EPSILON) * 100) / 100
+          : undefined;
+        const counterpart = splits.filter(split => split !== bankSplit).map(split => {
+          const account = accountsById.get(split.accountId);
+          return {
+            accountId: split.accountId, value: split.value, memo: split.memo,
+            currency: transactionCurrency,
+            ...(Number.isFinite(exchangeRateToEur) ? { valueEur: Math.round((split.value * exchangeRateToEur + Number.EPSILON) * 100) / 100, exchangeRateToEur } : {}),
+            ...(Number.isFinite(split.quantity) ? { nativeValue: split.quantity } : {}),
+            nativeCurrency: account?.currency || (account?.commoditySpace === 'ISO4217' ? account.commodityId : null),
+            gnucashAccountCommoditySpace: account?.commoditySpace || null,
+            gnucashAccountCommodityId: account?.commodityId || null,
+            gnucashValue: split.value,
+            ...(Number.isFinite(split.quantity) ? { gnucashQuantity: split.quantity } : {})
+          };
+        });
+        const uniqueIds = [...new Set(counterpart.map(split => split.accountId))];
         const singleAccountId = uniqueIds.length === 1 ? uniqueIds[0] : null;
-        const tx = { id: uid('g'), date, amount: bankSplit.value, payee: description, memo: bankSplit.memo, bankAccountId: bankSplit.accountId, counterpartAccountId: singleAccountId, status: 'confirmed', confidence: 1, source: 'gnucash', counterpartSplits: counterpart };
+        const tx = {
+          id: uid('g'), date, amount: bankSplit.value, currency: transactionCurrency,
+          ...(amountEur !== undefined ? { amountEur, exchangeRateToEur } : {}),
+          ...(Number.isFinite(bankSplit.quantity) ? { nativeAmount: bankSplit.quantity } : {}),
+          nativeCurrency: bankCurrency, bankCurrency,
+          gnucashTransactionCurrency: transactionCurrency,
+          gnucashTransactionCurrencySpace: transactionCurrencySpace,
+          gnucashBankSplitValue: bankSplit.value,
+          ...(Number.isFinite(bankSplit.quantity) ? { gnucashBankSplitQuantity: bankSplit.quantity } : {}),
+          payee: description, memo: bankSplit.memo, bankAccountId: bankSplit.accountId,
+          counterpartAccountId: singleAccountId, status: 'confirmed', confidence: 1,
+          source: 'gnucash', counterpartSplits: counterpart
+        };
         transactions.push(tx);
         if (singleAccountId && date) {
           addTrainingRule(rules, 'payee', description, singleAccountId);
@@ -4136,10 +4421,20 @@
       if (closeButton) closeButton.addEventListener('click', () => printWindow.close());
     }
   }
+  function statementDisplayCurrency(accountFilter) {
+    return accountFilter === 'all' ? 'EUR' : normalizeCurrencyCode(accountById(accountFilter)?.currency || 'EUR');
+  }
+  function statementAmount(tx, currency) {
+    if (currency === 'EUR') return transactionAmountInEur(tx);
+    return transactionCurrencyCode(tx) === currency ? transactionNativeAmount(tx) : null;
+  }
   function statementContext() {
     const monthKey = monthSelection();
     const transactions = exportPeriodTransactions(monthKey);
-    return { monthKey, transactions, totals: cashFlowTotals(transactions), accountName: state.reportAccountId === 'all' ? 'Tutti i conti liquidi' : accountReportLabelById(state.reportAccountId) };
+    const accountFilter = state.reportAccountId || 'all';
+    const displayCurrency = statementDisplayCurrency(accountFilter);
+    return { monthKey, transactions, totals: cashFlowTotals(transactions), displayCurrency,
+      accountName: accountFilter === 'all' ? 'Tutti i conti liquidi' : accountReportLabelById(accountFilter) };
   }
   function overviewStatementContext() {
     const monthKey = monthSelection();
@@ -4149,17 +4444,22 @@
     const accountFilter = state.reportAccountId || state.bankAccountId || 'all';
     const belongsToAccount = tx => accountFilter === 'all' || tx.bankAccountId === accountFilter;
     const validTransactions = state.transactions.filter(tx => tx.status !== 'duplicate' && belongsToAccount(tx) && parseDate(tx.date));
-    const openingBase = accountFilter === 'all' || accountFilter === state.bankAccountId ? Number(state.openingBalance || 0) : 0;
-    const opening = openingBase + validTransactions.filter(tx => tx.date < start).reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+    const displayCurrency = statementDisplayCurrency(accountFilter);
+    const openingBase = (accountFilter === 'all' || accountFilter === state.bankAccountId) && displayCurrency === 'EUR' ? Number(state.openingBalance || 0) : 0;
+    const opening = openingBase + validTransactions.filter(tx => tx.date < start).reduce((sum, tx) => {
+      const amount = statementAmount(tx, displayCurrency); return amount === null ? sum : sum + amount;
+    }, 0);
     const transactions = validTransactions.filter(tx => tx.date >= start && tx.date <= end)
       .sort((a, b) => parseDate(a.date).localeCompare(parseDate(b.date)) || String(a.id || '').localeCompare(String(b.id || '')));
     let running = opening;
     const rows = transactions.map(tx => {
-      const amount = Number(tx.amount) || 0;
-      running += amount;
-      return { tx, income: amount > 0 ? amount : 0, expense: amount < 0 ? Math.abs(amount) : 0, balance: running };
+      const amount = statementAmount(tx, displayCurrency);
+      if (amount !== null) running += amount;
+      return { tx, amount, income: amount === null ? null : (amount > 0 ? amount : 0),
+        expense: amount === null ? null : (amount < 0 ? Math.abs(amount) : 0), balance: running };
     });
-    return { monthKey, start, end, opening, closing: running, transactions, rows,
+    return { monthKey, start, end, opening, closing: running, transactions, rows, displayCurrency,
+      unconvertedCount: rows.filter(row => row.amount === null).length,
       accountName: accountFilter === 'all' ? 'Tutti i conti liquidi' : accountReportLabelById(accountFilter),
       totals: cashFlowTotals(transactions) };
   }
@@ -4167,9 +4467,9 @@
     const ctx = overviewStatementContext();
     const rows = ctx.rows.map(({ tx, income, expense, balance }) => {
       const description = transactionDescription(tx) || transactionCausale(tx) || 'Movimento';
-      return '<tr><td>' + formatDate(tx.date) + '</td><td>' + safeText(description) + '</td><td class="num">' + (income ? euro.format(income) : '') + '</td><td class="num">' + (expense ? euro.format(expense) : '') + '</td><td class="num">' + euro.format(balance) + '</td></tr>';
+      return '<tr><td>' + formatDate(tx.date) + '</td><td>' + safeText(description) + '</td><td class="num">' + (income === null ? 'Cambio n.d.' : (income ? currencyFormatter(ctx.displayCurrency).format(income) : '')) + '</td><td class="num">' + (expense === null ? 'Cambio n.d.' : (expense ? currencyFormatter(ctx.displayCurrency).format(expense) : '')) + '</td><td class="num">' + currencyFormatter(ctx.displayCurrency).format(balance) + '</td></tr>';
     }).join('');
-    const content = '<h1>Estratto conto</h1><div class="sub">' + safeText(monthName(ctx.monthKey)) + ' · ' + safeText(ctx.accountName) + '</div><div class="statement-opening">Saldo iniziale <strong>' + euro.format(ctx.opening) + '</strong></div><table class="statement-table"><thead><tr><th>Data</th><th>Descrizione</th><th class="num">Entrate</th><th class="num">Uscite</th><th class="num">Saldo progressivo</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5">Nessun movimento nel periodo selezionato.</td></tr>') + '</tbody></table><section class="statement-ending"><h2>Riepilogo del periodo</h2><div class="summary"><div>Entrate<strong>' + euro.format(ctx.totals.income) + '</strong></div><div>Uscite<strong>' + euro.format(ctx.totals.expense) + '</strong></div><div>Saldo finale<strong>' + euro.format(ctx.closing) + '</strong></div></div><div class="foot">' + ctx.transactions.length + ' movimenti · Periodo dal ' + formatDate(ctx.start) + ' al ' + formatDate(ctx.end) + '. Prospetto personale non sostitutivo dell’estratto ufficiale della banca.</div></section>';
+    const content = '<h1>Estratto conto</h1><div class="sub">' + safeText(monthName(ctx.monthKey)) + ' · ' + safeText(ctx.accountName) + ' · Valuta ' + safeText(ctx.displayCurrency) + '</div><div class="statement-opening">Saldo iniziale <strong>' + currencyFormatter(ctx.displayCurrency).format(ctx.opening) + '</strong></div><table class="statement-table"><thead><tr><th>Data</th><th>Descrizione</th><th class="num">Entrate</th><th class="num">Uscite</th><th class="num">Saldo progressivo</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5">Nessun movimento nel periodo selezionato.</td></tr>') + '</tbody></table><section class="statement-ending"><h2>Riepilogo del periodo</h2><div class="summary"><div>Entrate · EUR<strong>' + euro.format(ctx.totals.income) + '</strong></div><div>Uscite · EUR<strong>' + euro.format(ctx.totals.expense) + '</strong></div><div>Saldo finale · ' + safeText(ctx.displayCurrency) + '<strong>' + currencyFormatter(ctx.displayCurrency).format(ctx.closing) + '</strong></div></div><div class="foot">' + ctx.transactions.length + ' movimenti · Periodo dal ' + formatDate(ctx.start) + ' al ' + formatDate(ctx.end) + '. Prospetto personale non sostitutivo dell’estratto ufficiale della banca.</div></section>';
     printHtml('Estratto-conto-' + ctx.monthKey, content, { reportToolbar: true, toolbarTitle: 'Estratto conto' });
   }
   function exportOverviewStatementXlsx() {
@@ -4178,13 +4478,15 @@
       ['ESTRATTO CONTO · GESTIONE C/C'],
       ['Periodo', monthName(ctx.monthKey)],
       ['Conto', ctx.accountName],
+      ['Valuta saldi e movimenti', ctx.displayCurrency],
       ['Saldo iniziale', ctx.opening],
       [],
-      ['Data', 'Descrizione', 'Causale', 'Entrate', 'Uscite', 'Saldo progressivo', 'Contropartita', 'Stato'],
+      ['Data', 'Descrizione', 'Causale', 'Entrate', 'Uscite', 'Saldo progressivo', 'Contropartita', 'Valuta', 'Importo originale', 'Controvalore EUR', 'Stato'],
       ...ctx.rows.map(({ tx, income, expense, balance }) => [
         tx.date, transactionDescription(tx) || transactionCausale(tx) || 'Movimento',
-        transactionCausale(tx), income || '', expense || '', balance,
+        transactionCausale(tx), income ?? '', expense ?? '', balance,
         tx.counterpartSplits?.length ? tx.counterpartSplits.map(s => accountLabel(s.accountId)).join('; ') : accountLabel(tx.counterpartAccountId),
+        transactionCurrencyCode(tx), transactionNativeAmount(tx), transactionAmountInEur(tx) ?? 'Cambio n.d.',
         tx.status || ''
       ]),
       []
@@ -4192,26 +4494,27 @@
     const summaryStart = rows.length;
     rows.push(
       ['RIEPILOGO DEL PERIODO'],
-      ['Totale entrate', ctx.totals.income],
-      ['Totale uscite', ctx.totals.expense],
-      ['Saldo finale', ctx.closing]
+      ['Totale entrate · EUR', ctx.totals.income],
+      ['Totale uscite · EUR', ctx.totals.expense],
+      ['Saldo finale · ' + ctx.displayCurrency, ctx.closing]
     );
     downloadXlsx('Estratto-conto-' + ctx.monthKey + '.xlsx', [{
-      name: 'Estratto conto', rows, titleRow: 0, headerRow: 5,
+      name: 'Estratto conto', rows, titleRow: 0, headerRow: 6,
       summaryRows: [summaryStart, summaryStart + 1, summaryStart + 2, summaryStart + 3],
-      currencyColumns: [1, 3, 4, 5], dateColumns: [0],
-      widths: [15, 42, 38, 18, 18, 21, 42, 16],
-      autoFilter: true, autoFilterEndRow: 6 + ctx.rows.length,
-      rowHeights: { 0: 26, 5: 30 }
+      currencyColumns: [3, 4, 5, 8, 9], dateColumns: [0],
+      widths: [15, 42, 38, 18, 18, 21, 42, 12, 18, 18, 16],
+      autoFilter: true, autoFilterEndRow: 7 + ctx.rows.length,
+      rowHeights: { 0: 26, 6: 30 }
     }]);
   }
   function exportStatementPdf() {
-    const { monthKey, transactions, totals, accountName } = statementContext();
+    const { monthKey, transactions, totals, accountName, displayCurrency } = statementContext();
     const rows = transactions.map(tx => {
       const counterpart = tx.counterpartSplits?.length ? tx.counterpartSplits.map(s => accountLabel(s.accountId)).join('; ') : accountLabel(tx.counterpartAccountId);
-      return `<tr><td>${formatDate(tx.date)}</td><td>${safeText(transactionDescription(tx) || transactionCausale(tx) || 'Movimento')}</td><td>${safeText(transactionCausale(tx))}</td><td>${safeText(counterpart)}</td><td class="num">${tx.amount > 0 ? euro.format(tx.amount) : ''}</td><td class="num">${tx.amount < 0 ? euro.format(Math.abs(tx.amount)) : ''}</td></tr>`;
+      const amount = statementAmount(tx, displayCurrency);
+      return `<tr><td>${formatDate(tx.date)}</td><td>${safeText(transactionDescription(tx) || transactionCausale(tx) || 'Movimento')}</td><td>${safeText(transactionCausale(tx))}</td><td>${safeText(counterpart)}</td><td class="num">${amount !== null && amount > 0 ? currencyFormatter(displayCurrency).format(amount) : amount === null ? 'Cambio n.d.' : ''}</td><td class="num">${amount !== null && amount < 0 ? currencyFormatter(displayCurrency).format(Math.abs(amount)) : ''}</td></tr>`;
     }).join('');
-    const content = `<h1>Prospetto movimenti mensile</h1><div class="sub">${safeText(monthName(monthKey))} · ${safeText(accountName)}</div><div class="summary"><div>Entrate<strong>${euro.format(totals.income)}</strong></div><div>Uscite<strong>${euro.format(totals.expense)}</strong></div><div>Saldo netto del periodo<strong>${euro.format(totals.net)}</strong></div></div><table><thead><tr><th>Data</th><th>Descrizione</th><th>Causale</th><th>Contropartita</th><th class="num">Entrate</th><th class="num">Uscite</th></tr></thead><tbody>${rows || '<tr><td colspan="6">Nessun movimento nel periodo selezionato.</td></tr>'}</tbody></table><div class="foot">${transactions.length} movimenti. Prospetto personale non sostitutivo dell’estratto ufficiale della banca.</div>`;
+    const content = `<h1>Prospetto movimenti mensile</h1><div class="sub">${safeText(monthName(monthKey))} · ${safeText(accountName)} · Valuta movimenti ${safeText(displayCurrency)}</div><div class="summary"><div>Entrate · EUR<strong>${euro.format(totals.income)}</strong></div><div>Uscite · EUR<strong>${euro.format(totals.expense)}</strong></div><div>Saldo netto · EUR<strong>${euro.format(totals.net)}</strong></div></div><table><thead><tr><th>Data</th><th>Descrizione</th><th>Causale</th><th>Contropartita</th><th class="num">Entrate</th><th class="num">Uscite</th></tr></thead><tbody>${rows || '<tr><td colspan="6">Nessun movimento nel periodo selezionato.</td></tr>'}</tbody></table><div class="foot">${transactions.length} movimenti. Prospetto personale non sostitutivo dell’estratto ufficiale della banca.</div>`;
     printHtml(`Movimenti ${monthKey}`, content);
   }
   function exportReportPdf() {
@@ -4229,8 +4532,15 @@
     printHtml('Report-' + code, content, { reportToolbar: true });
   }
   function exportStatementXlsx() {
-    const { monthKey, transactions, totals, accountName } = statementContext();
-    const rows = [['Data', 'Descrizione', 'Causale', 'Conto corrente', 'Contropartita', 'Importo', 'Stato'], ...transactions.map(tx => [tx.date, transactionDescription(tx) || transactionCausale(tx) || 'Movimento', transactionCausale(tx), accountLabel(tx.bankAccountId), tx.counterpartSplits?.length ? tx.counterpartSplits.map(s => accountLabel(s.accountId)).join('; ') : accountLabel(tx.counterpartAccountId), tx.amount, tx.status]), [], ['Mese', monthKey], ['Conto', accountName], ['Entrate', totals.income], ['Uscite', totals.expense], ['Saldo netto', totals.net]];
+    const { monthKey, transactions, totals, accountName, displayCurrency } = statementContext();
+    const rows = [['Data', 'Descrizione', 'Causale', 'Conto corrente', 'Contropartita', 'Valuta', 'Importo originale', 'Importo in valuta report', 'Controvalore EUR', 'Stato'],
+      ...transactions.map(tx => [tx.date, transactionDescription(tx) || transactionCausale(tx) || 'Movimento',
+        transactionCausale(tx), accountLabel(tx.bankAccountId),
+        tx.counterpartSplits?.length ? tx.counterpartSplits.map(s => accountLabel(s.accountId)).join('; ') : accountLabel(tx.counterpartAccountId),
+        transactionCurrencyCode(tx), transactionNativeAmount(tx),
+        statementAmount(tx, displayCurrency), transactionAmountInEur(tx) ?? 'Cambio n.d.', tx.status]),
+      [], ['Mese', monthKey], ['Conto', accountName], ['Valuta saldi e movimenti', displayCurrency],
+      ['Entrate · EUR', totals.income], ['Uscite · EUR', totals.expense], ['Saldo netto · EUR', totals.net]];
     downloadXlsx(`Movimenti-${monthKey}.xlsx`, [{ name: 'Movimenti', rows }]);
   }
   function exportReportXlsx() {
@@ -4268,7 +4578,15 @@
     const categoryRows = [['Categoria', 'Spesa periodo', 'Anno prec.', 'Var. annua', 'Media attesa', 'Scostamento', 'Var. % media'], ...categories.map(row => [`${row.kind === 'detail' ? '   '.repeat(Math.min(4, row.depth || 1)) : row.kind === 'category' ? '  ' : ''}${row.name}`, row.actual, row.previousYear, deviationYearLabel(row), row.expected, row.delta, row.percent === null ? 'n.d.' : row.percent / 100])];
     const categoryFontStyles = Object.fromEntries(categories.map((row, index) => [index + 1, row.kind === 'detail' ? 'italic' : row.kind === 'summary' || row.kind === 'total' ? 'bold' : null]).filter(([, style]) => style));
     const chartCategoryRows = [['Categoria', 'Spesa periodo', 'Stesso periodo anno precedente', 'Variazione annua', 'Variazione annua %', 'Media attesa stesso anno', 'Scostamento dalla media', 'Variazione dalla media %'], ...deviations.filter(row => Math.abs(row.delta) >= 0.01).map(row => [row.name, row.actual, row.previousYear, row.yearDelta, row.yearPercent === null ? 'n.d.' : row.yearPercent / 100, row.expected, row.delta, row.percent === null ? 'n.d.' : row.percent / 100])];
-    const txRows = [['Data', 'Descrizione completa', 'Causale', 'Conto corrente', 'Importo', 'Contropartita/e', 'Stato'], ...comparisons[0].tx.map(tx => [tx.date, transactionDescription(tx) || transactionCausale(tx) || 'Movimento', transactionCausale(tx), accountLabel(tx.bankAccountId), tx.amount, tx.counterpartSplits?.length ? tx.counterpartSplits.map(s => accountLabel(s.accountId) + ' (' + euro.format(s.value) + ')').join('; ') : accountLabel(tx.counterpartAccountId), tx.status])];
+    const txRows = [['Data', 'Descrizione completa', 'Causale', 'Conto corrente', 'Valuta', 'Importo originale', 'Controvalore EUR', 'Contropartita/e', 'Stato'],
+      ...comparisons[0].tx.map(tx => [tx.date, transactionDescription(tx) || transactionCausale(tx) || 'Movimento',
+        transactionCausale(tx), accountLabel(tx.bankAccountId), transactionCurrencyCode(tx), transactionNativeAmount(tx),
+        transactionAmountInEur(tx) ?? 'Cambio n.d.',
+        tx.counterpartSplits?.length ? tx.counterpartSplits.map(split => {
+          const valueEur = splitAmountInEur(split, tx);
+          return accountLabel(split.accountId) + ' (' + currencyFormatter(split.currency || tx.currency || 'EUR').format(split.value) +
+            (valueEur === null ? '; EUR n.d.' : '; ' + euro.format(valueEur)) + ')';
+        }).join('; ') : accountLabel(tx.counterpartAccountId), tx.status])];
     const mainDeviations = deviations.filter(row => row.delta >= 0.01).sort((a, b) => b.delta - a.delta).slice(0, 5);
     if (mainDeviations.length) summaryRows.push([], ['Scostamenti principali rispetto agli altri periodi disponibili dello stesso anno'], ['Categoria', 'Spesa periodo', 'Media attesa', 'Scostamento'], ...mainDeviations.map(row => [row.name, row.actual, row.expected, row.delta]));
     const charts = [

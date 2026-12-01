@@ -110,7 +110,7 @@ class IntegrationApiDtoTest(unittest.TestCase):
     def test_backup_dto_does_not_return_names_ids_or_file_paths(self):
         (self.backup_dir / "private-backup-name.sqlite3").write_bytes(b"sqlite-test")
         result = NAMESPACE["integration_status"]("/api/integration/v1/backups/status")
-        self.assertEqual(set(result), {"local_count", "local_last_at", "drive_connected", "drive_last_at"})
+        self.assertEqual(set(result), {"local_count", "local_last_at", "drive_connected", "drive_last_at", "nightly_attempt_at", "nightly_error", "drive_auth_error", "nightly_overdue"})
         serialized = str(result)
         self.assertNotIn("private-backup-name", serialized)
         self.assertNotIn("refresh-token", serialized)

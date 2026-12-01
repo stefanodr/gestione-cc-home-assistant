@@ -2,10 +2,12 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const financialEngine = require('../gestione_cc/www/financial-engine.js');
 
 (async () => {
 
 const source = fs.readFileSync('gestione_cc/www/app.js', 'utf8');
+const financialEngine = require('../gestione_cc/www/financial-engine.js');
 function extract(name, nextName) {
   const asyncStart = source.indexOf('async function ' + name + '(');
   const start = asyncStart >= 0 ? asyncStart : source.indexOf('function ' + name + '(');
@@ -15,6 +17,14 @@ function extract(name, nextName) {
   if (source.slice(end - 6, end) === 'async ') end -= 6;
   return source.slice(start, end);
 }
+const postingCurrencyHelpers = extract('transactionCurrencyCode', 'transactionNativeAmount');
+const currencyContext = { normalizeCurrencyCode: financialEngine.normalizeCurrency,
+  accountById: () => null };
+vm.createContext(currencyContext);
+vm.runInContext(postingCurrencyHelpers + '\nthis.postingCurrency = transactionPostingCurrency;', currencyContext);
+assert.equal(currencyContext.postingCurrency({currency:'EUR',nativeCurrency:'USD',nativeAmount:-100,amount:-92}), 'EUR');
+assert.equal(currencyContext.postingCurrency({currency:'USD',amount:-100}), 'USD');
+
 const parseAmount = extract('parseAmount', 'normalize');
 const ofxParser = extract('parseOfxDate', 'parseQif');
 const context = { uid: prefix => prefix + '-test', parseAmount: null };
@@ -82,6 +92,8 @@ const forecastContext = {
   state: { transactions: [], recurringRules: [] },
   normalize: value => String(value || '').toLowerCase().trim(),
   transactionDescription: tx => tx.description || '',
+  transactionAmountInEur: financialEngine.transactionAmountInEur,
+  splitAmountInEur: financialEngine.splitAmountInEur,
   localDateKey: () => '2026-11-09'
 };
 vm.createContext(forecastContext);
@@ -118,7 +130,9 @@ const accountContext = {
     ]
   },
   normalize: value => String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(),
-  accountById: id => accountContext.state.accounts.find(a => a.id === id)
+  accountById: id => accountContext.state.accounts.find(a => a.id === id),
+  transactionAmountInEur: financialEngine.transactionAmountInEur,
+  splitAmountInEur: financialEngine.splitAmountInEur
 };
 vm.createContext(accountContext);
 vm.runInContext(extract('isLiquidAccount', 'periodTransactions') + '\n' +
@@ -169,7 +183,10 @@ const forecastBuildContext = {
   transactionDescription: tx => tx.description || '',
   localDateKey: () => '2026-11-09',
   requestAnimationFrame: callback => setImmediate(callback),
-  accountById: id => forecastBuildContext.state.accounts.find(a => a.id === id)
+  accountById: id => forecastBuildContext.state.accounts.find(a => a.id === id),
+  normalizeCurrencyCode: financialEngine.normalizeCurrency,
+  transactionAmountInEur: financialEngine.transactionAmountInEur,
+  splitAmountInEur: financialEngine.splitAmountInEur
 };
 vm.createContext(forecastBuildContext);
 const buildHelpers = [
@@ -212,6 +229,7 @@ const annualRecurrenceContext = {
   normalize: value => String(value || '').toLowerCase().trim(),
   transactionDescription: tx => tx.description || '',
   transactionCausale: tx => tx.memo || '',
+  transactionAmountInEur: financialEngine.transactionAmountInEur,
   localDateKey: date => date.toISOString().slice(0,10),
   uid: prefix => prefix + '-test',
   renderRecurringProposals: () => {},
@@ -223,6 +241,64 @@ annualRecurrenceContext.detect();
 assert.equal(annualRecurrenceContext.state.recurringProposals.length, 1);
 assert.equal(annualRecurrenceContext.state.recurringProposals[0].frequency, 'yearly');
 assert.equal(annualRecurrenceContext.state.recurringProposals[0].occurrences, 2);
+
+
+function element(localName, value = '', children = []) {
+  return { localName, children, textContent: value || children.map(child => child.textContent).join('') };
+}
+const bankAccountNode = element('account','',[
+  element('id','bank-usd'),element('name','Conto USD'),element('type','BANK'),element('parent','root'),
+  element('commodity','',[element('space','ISO4217'),element('id','USD')])
+]);
+const expenseAccountNode = element('account','',[
+  element('id','food'),element('name','Alimentari'),element('type','EXPENSE'),element('parent','root'),
+  element('commodity','',[element('space','ISO4217'),element('id','EUR')])
+]);
+const rootAccountNode = element('account','',[
+  element('id','root'),element('name','Root'),element('type','ROOT')
+]);
+const gncTransactionNode = element('transaction','',[
+  element('description','Spesa in EUR addebitata sul conto USD'),
+  element('date-posted','',[element('date','2026-11-03T12:00:00+0100')]),
+  element('currency','',[element('space','ISO4217'),element('id','EUR')]),
+  element('splits','',[
+    element('split','',[element('account','bank-usd'),element('value','-92/1'),element('quantity','-100/1'),element('memo','Pagamento')]),
+    element('split','',[element('account','food'),element('value','92/1'),element('quantity','92/1'),element('memo','Spesa')])
+  ])
+]);
+function flatten(node) { return [node,...node.children.flatMap(flatten)]; }
+const gncNodes=[bankAccountNode,expenseAccountNode,rootAccountNode,gncTransactionNode].flatMap(flatten);
+const gncContext={
+  parseXml:()=>({getElementsByTagName:()=>gncNodes}),
+  uid:prefix=>prefix+'-currency-test',
+  parseDate:value=>String(value||'').slice(0,10),
+  isLiquidAccount:account=>['BANK','CASH'].includes(String(account?.type||'').toUpperCase()),
+  classifyType:type=>type==='EXPENSE'?'Economica':'Patrimoniale',
+  addTrainingRule:()=>{}
+};
+vm.createContext(gncContext);
+const gncHelpers=[
+  extract('parseGnuCashXml','directChild'),
+  extract('directChild','childText'),
+  extract('childText','parseRational'),
+  extract('parseRational','addTrainingRule')
+].join('\n');
+vm.runInContext(gncHelpers+'\nthis.parseGnuCash=parseGnuCashXml;',gncContext);
+const gncImported=gncContext.parseGnuCash('fixture');
+assert.equal(gncImported.accounts.find(a=>a.id==='bank-usd').currency,'USD');
+assert.equal(Object.hasOwn(gncImported.accounts.find(a=>a.id==='food'),'currency'),false);
+assert.equal(gncImported.accounts.find(a=>a.id==='food').commodityId,'EUR');
+assert.equal(gncImported.transactions.length,1);
+assert.equal(gncImported.transactions[0].currency,'EUR');
+assert.equal(gncImported.transactions[0].amount,-92);
+assert.equal(gncImported.transactions[0].nativeAmount,-100);
+assert.equal(gncImported.transactions[0].nativeCurrency,'USD');
+assert.equal(gncImported.transactions[0].amountEur,-92);
+assert.equal(gncImported.transactions[0].exchangeRateToEur,1);
+assert.equal(gncImported.transactions[0].counterpartSplits[0].value,92);
+assert.equal(gncImported.transactions[0].counterpartSplits[0].valueEur,92);
+assert.equal(gncImported.transactions[0].counterpartSplits[0].nativeCurrency,'EUR');
+assert.equal(gncImported.transactions[0].gnucashTransactionCurrency,'EUR');
 
 console.log('OK: OFX, ricorrenze, trasferimenti, budget e saldi previsionali su più conti.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

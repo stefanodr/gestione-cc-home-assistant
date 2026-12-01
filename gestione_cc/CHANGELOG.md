@@ -1,3 +1,7 @@
+## 2.1.42
+- Added a shared server-persisted light/dark appearance preference for desktop and smartphone interfaces.
+- Added foundational currency metadata and historical EUR-conversion helpers; GnuCash import now preserves account commodities, transaction currency, split values/quantities and available native amounts. Full multi-currency entry, reports and transfer workflow are still in development.
+
 ## 2.1.41
 - IT: Uniformato il selettore Categoria dell’Archivio documenti agli altri campi dell’app. Corretto il layout delle Regole apprese: il testo conosciuto ora usa tutta la larghezza disponibile della colonna. Completate le diciture inglesi dell’interfaccia smartphone.
 - EN: Matched the Document Archive Category selector to the app’s other fields. Fixed the Learned Rules layout so recognized text uses the full available column width. Completed the missing English labels in the smartphone interface.

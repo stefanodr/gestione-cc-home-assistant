@@ -161,6 +161,7 @@
    render();
   }catch(e){$('mobileLoading').hidden=true;$('mobileError').hidden=false;$('mobileErrorText').textContent=e.message||String(e);}
  }
+ window.addEventListener('app-theme-change',()=>{if(state)render();});
  window.addEventListener('app-language-change',()=>{moneyNumber=new Intl.NumberFormat(locale(),{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:true});if(state)render();});
  document.addEventListener('DOMContentLoaded',init);
 })();

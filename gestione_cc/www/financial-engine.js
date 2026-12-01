@@ -162,7 +162,170 @@
     return rows;
   }
 
+  const MONETARY_ACCOUNT_TYPES = new Set(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
+  function normalizeCurrency(value, fallback = 'EUR') {
+    const code = String(value ?? '').trim().toUpperCase();
+    if (/^[A-Z]{3}$/.test(code)) return code;
+    const safeFallback = String(fallback ?? 'EUR').trim().toUpperCase();
+    return /^[A-Z]{3}$/.test(safeFallback) ? safeFallback : 'EUR';
+  }
+  function currencyMinorUnits(currency = 'EUR') {
+    try {
+      return new Intl.NumberFormat('en', { style: 'currency', currency: normalizeCurrency(currency) })
+        .resolvedOptions().maximumFractionDigits;
+    } catch (_) { return 2; }
+  }
+  function roundCurrency(value, currency = 'EUR') {
+    const amount = Number(value);
+    if (!Number.isFinite(amount)) return NaN;
+    const scale = 10 ** currencyMinorUnits(currency);
+    return Math.round((amount + Number.EPSILON) * scale) / scale;
+  }
+  // exchangeRateToEur is the historical EUR value of one unit of the source currency.
+  // If a non-EUR transaction has no stored EUR amount or historical rate, return null:
+  // silently treating it as EUR would corrupt totals and reports.
+  function amountInEur({ amount, currency = 'EUR', amountEur, exchangeRateToEur } = {}) {
+    const value = Number(amount);
+    if (!Number.isFinite(value)) return null;
+    const code = normalizeCurrency(currency);
+    if (code === 'EUR') return roundCurrency(value, 'EUR');
+    if (amountEur !== null && amountEur !== undefined && Number.isFinite(Number(amountEur))) return roundCurrency(Number(amountEur), 'EUR');
+    const rate = Number(exchangeRateToEur);
+    if (!Number.isFinite(rate) || rate <= 0) return null;
+    return roundCurrency(value * rate, 'EUR');
+  }
+  function transactionAmountInEur(transaction = {}) {
+    return amountInEur({
+      amount: transaction.amount,
+      currency: transaction.currency || 'EUR',
+      amountEur: transaction.amountEur,
+      exchangeRateToEur: transaction.exchangeRateToEur
+    });
+  }
+  function splitAmountInEur(split = {}, transaction = {}) {
+    const value = Number(split.value);
+    if (!Number.isFinite(value)) return null;
+    const currency = normalizeCurrency(split.currency || transaction.currency || 'EUR');
+    const transactionCurrency = normalizeCurrency(transaction.currency || 'EUR');
+    const historicalRate = split.exchangeRateToEur ?? (currency === transactionCurrency ? transaction.exchangeRateToEur : undefined);
+    return amountInEur({
+      amount: value,
+      currency,
+      amountEur: split.valueEur,
+      exchangeRateToEur: historicalRate
+    });
+  }
+  function normalizeCurrencyMetadata(state) {
+    if (!state || !Array.isArray(state.accounts) || !Array.isArray(state.transactions)) return false;
+    let changed = false;
+    const byId = new Map(state.accounts.map(account => [String(account.id), account]));
+    for (const account of state.accounts) {
+      const type = String(account.type || '').toUpperCase();
+      const commoditySpace = String(account.commoditySpace || '').toUpperCase();
+      const commodity = String(account.commodityId || '').toUpperCase();
+      const importedCurrency = ['ISO4217', 'CURRENCY'].includes(commoditySpace) && /^[A-Z]{3}$/.test(commodity) ? commodity : null;
+      if (!MONETARY_ACCOUNT_TYPES.has(type)) {
+        if (account.currency !== undefined) { delete account.currency; changed = true; }
+        continue;
+      }
+      const currency = normalizeCurrency(account.currency || importedCurrency || 'EUR');
+      if (account.currency !== currency) { account.currency = currency; changed = true; }
+    }
+    for (const transaction of state.transactions) {
+      const bank = byId.get(String(transaction.bankAccountId));
+      const currency = normalizeCurrency(transaction.currency || bank?.currency || 'EUR');
+      if (transaction.currency !== currency) { transaction.currency = currency; changed = true; }
+      if (currency === 'EUR' && (transaction.amountEur === null || transaction.amountEur === undefined || !Number.isFinite(Number(transaction.amountEur)))) {
+        transaction.amountEur = roundCurrency(transaction.amount, 'EUR'); changed = true;
+      }
+      if (currency === 'EUR' && transaction.exchangeRateToEur !== 1) {
+        transaction.exchangeRateToEur = 1; changed = true;
+      }
+      for (const split of transaction.counterpartSplits || []) {
+        const splitCurrency = normalizeCurrency(split.currency || currency);
+        if (split.currency !== splitCurrency) { split.currency = splitCurrency; changed = true; }
+        if (splitCurrency === 'EUR' && (split.valueEur === null || split.valueEur === undefined || !Number.isFinite(Number(split.valueEur)))) {
+          split.valueEur = roundCurrency(split.value, 'EUR'); changed = true;
+        }
+        if (splitCurrency === 'EUR' && split.exchangeRateToEur !== 1) {
+          split.exchangeRateToEur = 1; changed = true;
+        }
+      }
+    }
+    return changed;
+  }
+
+
+  // A transfer across currencies is represented by two linked bank-side entries.
+  // Rates are historical EUR per one unit of the account currency; no market rate is fetched.
+  function createTransferPair({ id, date, sourceAccount, targetAccount, sourceAmount, targetAmount,
+    sourceExchangeRateToEur, targetExchangeRateToEur, fee = 0, feeAccountId = null, description = 'Trasferimento' } = {}) {
+    if (!sourceAccount?.id || !targetAccount?.id || String(sourceAccount.id) === String(targetAccount.id)) {
+      throw new Error('Selezionare due conti distinti per il trasferimento.');
+    }
+    const sourceCurrency = normalizeCurrency(sourceAccount.currency || 'EUR');
+    const targetCurrency = normalizeCurrency(targetAccount.currency || 'EUR');
+    const from = Number(sourceAmount), to = Number(targetAmount), charge = Number(fee);
+    if (!Number.isFinite(from) || from <= 0 || !Number.isFinite(to) || to <= 0 ||
+        !Number.isFinite(charge) || charge < 0 || (charge > 0 && !feeAccountId)) throw new Error('Importi del trasferimento non validi: per una commissione indicare anche il conto di addebito.');
+    const sourceRate = sourceCurrency === 'EUR' ? 1 : Number(sourceExchangeRateToEur);
+    const targetRate = targetCurrency === 'EUR' ? 1 : Number(targetExchangeRateToEur);
+    if (!Number.isFinite(sourceRate) || sourceRate <= 0 || !Number.isFinite(targetRate) || targetRate <= 0) {
+      throw new Error('Inserire i cambi storici EUR per entrambe le valute.');
+    }
+    const transferId = String(id || '').trim();
+    if (!transferId) throw new Error('Identificativo trasferimento mancante.');
+    const sourceValue = roundCurrency(from, sourceCurrency);
+    const targetValue = roundCurrency(to, targetCurrency);
+    const feeValue = roundCurrency(charge, sourceCurrency);
+    const sourceTotal = roundCurrency(sourceValue + feeValue, sourceCurrency);
+    const common = { date, payee: description, status: 'confirmed', source: 'transfer',
+      transferId, transferKind: 'cross_currency', transferPeerAccountId: String(targetAccount.id) };
+    const outgoing = { ...common, id: transferId + ':out', bankAccountId: String(sourceAccount.id),
+      counterpartAccountId: String(targetAccount.id), amount: -sourceTotal, currency: sourceCurrency,
+      exchangeRateToEur: sourceRate, amountEur: -roundCurrency(sourceTotal * sourceRate, 'EUR'),
+      counterpartSplits: [{ accountId: String(targetAccount.id), value: sourceValue,
+        currency: sourceCurrency, exchangeRateToEur: sourceRate,
+        valueEur: roundCurrency(sourceValue * sourceRate, 'EUR'),
+        nativeValue: targetValue, nativeCurrency: targetCurrency },
+        ...(feeValue ? [{ accountId: String(feeAccountId), value: feeValue, currency: sourceCurrency,
+          exchangeRateToEur: sourceRate, valueEur: roundCurrency(feeValue * sourceRate, 'EUR') }] : [])] };
+    const incoming = { ...common, id: transferId + ':in', bankAccountId: String(targetAccount.id),
+      counterpartAccountId: String(sourceAccount.id), transferPeerAccountId: String(sourceAccount.id),
+      amount: targetValue, currency: targetCurrency, exchangeRateToEur: targetRate,
+      amountEur: roundCurrency(targetValue * targetRate, 'EUR'),
+      counterpartSplits: [{ accountId: String(sourceAccount.id), value: -targetValue,
+        currency: targetCurrency, exchangeRateToEur: targetRate,
+        valueEur: -roundCurrency(targetValue * targetRate, 'EUR'),
+        nativeValue: -sourceValue, nativeCurrency: sourceCurrency }] };
+    return [outgoing, incoming];
+  }
+
+  function summarizeBalancesByCurrency(accounts, transactions = []) {
+    const balances = {};
+    for (const account of accounts || []) {
+      if (!MONETARY_ACCOUNT_TYPES.has(String(account.type || '').toUpperCase())) continue;
+      const currency = normalizeCurrency(account.currency || 'EUR');
+      if (!balances[currency]) balances[currency] = {};
+      balances[currency][String(account.id)] = 0;
+    }
+    for (const tx of transactions || []) {
+      if (tx.status !== 'confirmed') continue;
+      const bankId = String(tx.bankAccountId ?? '');
+      const bank = (accounts || []).find(a => String(a.id) === bankId);
+      if (bank && MONETARY_ACCOUNT_TYPES.has(String(bank.type || '').toUpperCase())) {
+        const currency = normalizeCurrency(bank.currency || tx.currency || 'EUR');
+        balances[currency] ||= {};
+        balances[currency][bankId] = roundCurrency((balances[currency][bankId] || 0) + Number(tx.amount || 0), currency);
+      }
+    }
+    return balances;
+  }
+
+
   root.GestioneFinancialEngine = Object.freeze({ classifyHierarchy, consolidateBalances, inferFrequency,
-    detectRecurrences, buildBudgetSnapshot, isDuplicateOccurrence, buildLiquidityForecast, normalizeDescription: norm });
+    detectRecurrences, buildBudgetSnapshot, isDuplicateOccurrence, buildLiquidityForecast, normalizeDescription: norm,
+    normalizeCurrency, currencyMinorUnits, roundCurrency, amountInEur, transactionAmountInEur,
+    splitAmountInEur, normalizeCurrencyMetadata, createTransferPair, summarizeBalancesByCurrency });
   if (typeof module !== 'undefined' && module.exports) module.exports = root.GestioneFinancialEngine;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

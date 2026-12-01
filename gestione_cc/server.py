@@ -998,7 +998,7 @@ class Handler(BaseHTTPRequestHandler):
         if not item:
             self.send_json(HTTPStatus.UNAUTHORIZED, {"error":"Autenticazione richiesta"})
             return None
-        if csrf and item.get("role") == "readonly" and urlparse(self.path).path != "/api/mobile/logout":
+        if csrf and item.get("role") == "readonly" and urlparse(self.path).path not in ("/api/mobile/logout", "/api/mobile/theme"):
             self.send_json(HTTPStatus.FORBIDDEN, {"error":"Sessione smartphone in sola lettura"})
             return None
         if csrf and not hmac.compare_digest(str(self.headers.get("X-CSRF-Token","")), item["csrf"]):
@@ -1029,11 +1029,20 @@ class Handler(BaseHTTPRequestHandler):
         active_session = self.session()
         if active_session and active_session.get("role") == "readonly" and path not in {
             "/", "/mobile", "/mobile/", "/mobile/login", "/mobile.html", "/mobile.js", "/mobile.css",
-            "/mobile.webmanifest", "/mobile-login.html", "/mobile-login.js", "/mobile-login.css",
+            "/mobile.webmanifest", "/mobile-dark.webmanifest", "/mobile-login.html", "/mobile-login.js", "/mobile-login.css",
             "/financial-engine.js", "/mobile/service-worker.js", "/brand-logo.svg", "/app-icon-192.png", "/app-icon-512.png", "/service-worker.js",
-            "/api/status", "/api/mobile/state"
+            "/api/status", "/api/mobile/state", "/api/mobile/theme"
         }:
             self.send_json(HTTPStatus.FORBIDDEN, {"error": "Endpoint non disponibile nella modalità smartphone"})
+            return
+        if path in ("/api/ui/theme", "/api/mobile/theme"):
+            item = self.require_auth()
+            if not item: return
+            if path == "/api/mobile/theme" and item.get("role") != "readonly":
+                self.send_json(HTTPStatus.FORBIDDEN, {"error": "Endpoint riservato alla modalità smartphone"}); return
+            theme = integration_setting("ui_theme", "light")
+            if theme not in ("light", "dark"): theme = "light"
+            self.send_json(200, {"theme": theme, "csrf": item["csrf"]})
             return
         if path == "/api/security/access-log":
             item = self.require_auth()
@@ -1203,7 +1212,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
             path = "/mobile.html"
-        if path in ("/mobile.html", "/mobile.js", "/mobile.css", "/mobile.webmanifest"):
+        if path in ("/mobile.html", "/mobile.js", "/mobile.css", "/mobile.webmanifest", "/mobile-dark.webmanifest"):
             item = self.session()
             if not item or item.get("role") != "readonly":
                 self.send_response(303)
@@ -1341,7 +1350,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
             return
         active_session = self.session()
-        if active_session and active_session.get("role") == "readonly" and path not in {"/api/mobile/login", "/api/mobile/logout"}:
+        if active_session and active_session.get("role") == "readonly" and path not in {"/api/mobile/login", "/api/mobile/logout", "/api/mobile/theme"}:
             self.send_json(HTTPStatus.FORBIDDEN, {"error": "Operazione non consentita: sessione smartphone in sola lettura"})
             return
         payload = {}
@@ -1362,6 +1371,17 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 self.send_json(400, {"error":"JSON non valido"})
                 return
+        if path in ("/api/ui/theme", "/api/mobile/theme"):
+            item = self.require_auth(csrf=True)
+            if not item: return
+            if path == "/api/mobile/theme" and item.get("role") != "readonly":
+                self.send_json(HTTPStatus.FORBIDDEN, {"error": "Endpoint riservato alla modalità smartphone"}); return
+            theme = payload.get("theme")
+            if theme not in ("light", "dark"):
+                self.send_json(400, {"error": "Tema non valido"}); return
+            integration_set_setting("ui_theme", theme)
+            self.send_json(200, {"ok": True, "theme": theme})
+            return
         if path == "/api/integration/token":
             item = self.require_auth(csrf=True)
             if not item: return
