@@ -224,5 +224,59 @@ assert.equal(annualRecurrenceContext.state.recurringProposals.length, 1);
 assert.equal(annualRecurrenceContext.state.recurringProposals[0].frequency, 'yearly');
 assert.equal(annualRecurrenceContext.state.recurringProposals[0].occurrences, 2);
 
+
+function element(localName, value = '', children = []) {
+  return { localName, children, textContent: value || children.map(child => child.textContent).join('') };
+}
+const bankAccountNode = element('account','',[
+  element('id','bank-usd'),element('name','Conto USD'),element('type','BANK'),element('parent','root'),
+  element('commodity','',[element('space','ISO4217'),element('id','USD')])
+]);
+const expenseAccountNode = element('account','',[
+  element('id','food'),element('name','Alimentari'),element('type','EXPENSE'),element('parent','root'),
+  element('commodity','',[element('space','ISO4217'),element('id','EUR')])
+]);
+const rootAccountNode = element('account','',[
+  element('id','root'),element('name','Root'),element('type','ROOT')
+]);
+const gncTransactionNode = element('transaction','',[
+  element('description','Spesa in EUR addebitata sul conto USD'),
+  element('date-posted','',[element('date','2026-11-03T12:00:00+0100')]),
+  element('currency','',[element('space','ISO4217'),element('id','EUR')]),
+  element('splits','',[
+    element('split','',[element('account','bank-usd'),element('value','-92/1'),element('quantity','-100/1'),element('memo','Pagamento')]),
+    element('split','',[element('account','food'),element('value','92/1'),element('quantity','92/1'),element('memo','Spesa')])
+  ])
+]);
+function flatten(node) { return [node,...node.children.flatMap(flatten)]; }
+const gncNodes=[bankAccountNode,expenseAccountNode,rootAccountNode,gncTransactionNode].flatMap(flatten);
+const gncContext={
+  parseXml:()=>({getElementsByTagName:()=>gncNodes}),
+  uid:prefix=>prefix+'-currency-test',
+  parseDate:value=>String(value||'').slice(0,10),
+  isLiquidAccount:account=>['BANK','CASH'].includes(String(account?.type||'').toUpperCase()),
+  classifyType:type=>type==='EXPENSE'?'Economica':'Patrimoniale',
+  addTrainingRule:()=>{}
+};
+vm.createContext(gncContext);
+const gncHelpers=[
+  extract('parseGnuCashXml','directChild'),
+  extract('directChild','childText'),
+  extract('childText','parseRational'),
+  extract('parseRational','addTrainingRule')
+].join('\n');
+vm.runInContext(gncHelpers+'\nthis.parseGnuCash=parseGnuCashXml;',gncContext);
+const gncImported=gncContext.parseGnuCash('fixture');
+assert.equal(gncImported.accounts.find(a=>a.id==='bank-usd').currency,'USD');
+assert.equal(gncImported.accounts.find(a=>a.id==='food').currency,'EUR');
+assert.equal(gncImported.transactions.length,1);
+assert.equal(gncImported.transactions[0].currency,'USD');
+assert.equal(gncImported.transactions[0].amount,-100);
+assert.equal(gncImported.transactions[0].amountEur,-92);
+assert.equal(gncImported.transactions[0].exchangeRateToEur,0.92);
+assert.equal(gncImported.transactions[0].counterpartSplits[0].value,100);
+assert.equal(gncImported.transactions[0].counterpartSplits[0].valueEur,92);
+assert.equal(gncImported.transactions[0].gnucashTransactionCurrency,'EUR');
+
 console.log('OK: OFX, ricorrenze, trasferimenti, budget e saldi previsionali su più conti.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
