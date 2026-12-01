@@ -12,7 +12,8 @@
     document.documentElement.dataset.theme = current;
     document.documentElement.style.colorScheme = current;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', current === 'dark' ? DARK_COLOR : (isMobile() ? '#f3f7f5' : LIGHT_COLOR));\n    window.dispatchEvent(new Event('app-theme-change'));
+    if (meta) meta.setAttribute('content', current === 'dark' ? DARK_COLOR : (isMobile() ? '#f3f7f5' : LIGHT_COLOR));
+    window.dispatchEvent(new Event('app-theme-change'));
     const button = $('themeToggle');
     if (button) {
       button.textContent = current === 'dark' ? '☀' : '☾';
