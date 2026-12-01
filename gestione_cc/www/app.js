@@ -3832,8 +3832,10 @@
       const commodity = directChild(el, 'commodity');
       const commoditySpace = String(childText(commodity, 'space') || '').toUpperCase();
       const commodityId = String(childText(commodity, 'id') || '').toUpperCase();
-      const currency = ['ISO4217', 'CURRENCY'].includes(commoditySpace) && /^[A-Z]{3}$/.test(commodityId) ? commodityId : null;
-      return { id: childText(el, 'id'), name: childText(el, 'name'), type: String(childText(el, 'type') || '').toUpperCase(),
+      const type = String(childText(el, 'type') || '').toUpperCase();
+      const monetaryType = ['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE'].includes(type);
+      const currency = monetaryType && ['ISO4217', 'CURRENCY'].includes(commoditySpace) && /^[A-Z]{3}$/.test(commodityId) ? commodityId : null;
+      return { id: childText(el, 'id'), name: childText(el, 'name'), type,
         parentId: childText(el, 'parent'), commoditySpace, commodityId, ...(currency ? { currency } : {}) };
     });
     const rawById = new Map(rawAccounts.map(a => [a.id, a]));
@@ -3873,8 +3875,11 @@
         if (transactionCurrency !== 'EUR') {
           const euroSplit = bankCurrency === 'EUR' && Number.isFinite(bankSplit.quantity) && bankSplit.value !== 0
             ? bankSplit
-            : splits.find(split => accountsById.get(split.accountId)?.currency === 'EUR' &&
-                Number.isFinite(split.quantity) && split.value !== 0);
+            : splits.find(split => {
+                const account = accountsById.get(split.accountId);
+                return (account?.currency === 'EUR' || (account?.commoditySpace === 'ISO4217' && account?.commodityId === 'EUR')) &&
+                  Number.isFinite(split.quantity) && split.value !== 0;
+              });
           if (euroSplit) {
             const candidateRate = Math.abs(euroSplit.quantity / euroSplit.value);
             if (Number.isFinite(candidateRate) && candidateRate > 0) exchangeRateToEur = candidateRate;
@@ -3890,7 +3895,9 @@
             currency: transactionCurrency,
             ...(Number.isFinite(exchangeRateToEur) ? { valueEur: Math.round((split.value * exchangeRateToEur + Number.EPSILON) * 100) / 100, exchangeRateToEur } : {}),
             ...(Number.isFinite(split.quantity) ? { nativeValue: split.quantity } : {}),
-            nativeCurrency: account?.currency || null,
+            nativeCurrency: account?.currency || (account?.commoditySpace === 'ISO4217' ? account.commodityId : null),
+            gnucashAccountCommoditySpace: account?.commoditySpace || null,
+            gnucashAccountCommodityId: account?.commodityId || null,
             gnucashValue: split.value,
             ...(Number.isFinite(split.quantity) ? { gnucashQuantity: split.quantity } : {})
           };
