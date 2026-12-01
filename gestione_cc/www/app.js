@@ -4418,7 +4418,7 @@
       const description = transactionDescription(tx) || transactionCausale(tx) || 'Movimento';
       return '<tr><td>' + formatDate(tx.date) + '</td><td>' + safeText(description) + '</td><td class="num">' + (income === null ? 'Cambio n.d.' : (income ? currencyFormatter(ctx.displayCurrency).format(income) : '')) + '</td><td class="num">' + (expense === null ? 'Cambio n.d.' : (expense ? currencyFormatter(ctx.displayCurrency).format(expense) : '')) + '</td><td class="num">' + currencyFormatter(ctx.displayCurrency).format(balance) + '</td></tr>';
     }).join('');
-    const content = '<h1>Estratto conto</h1><div class="sub">' + safeText(monthName(ctx.monthKey)) + ' · ' + safeText(ctx.accountName) + ' · Valuta ' + safeText(ctx.displayCurrency) + '</div><div class="statement-opening">Saldo iniziale <strong>' + currencyFormatter(ctx.displayCurrency).format(ctx.opening) + '</strong></div><table class="statement-table"><thead><tr><th>Data</th><th>Descrizione</th><th class="num">Entrate</th><th class="num">Uscite</th><th class="num">Saldo progressivo</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5">Nessun movimento nel periodo selezionato.</td></tr>') + '</tbody></table><section class="statement-ending"><h2>Riepilogo del periodo</h2><div class="summary"><div>Entrate<strong>' + euro.format(ctx.totals.income) + '</strong></div><div>Uscite<strong>' + euro.format(ctx.totals.expense) + '</strong></div><div>Saldo finale<strong>' + euro.format(ctx.closing) + '</strong></div></div><div class="foot">' + ctx.transactions.length + ' movimenti · Periodo dal ' + formatDate(ctx.start) + ' al ' + formatDate(ctx.end) + '. Prospetto personale non sostitutivo dell’estratto ufficiale della banca.</div></section>';
+    const content = '<h1>Estratto conto</h1><div class="sub">' + safeText(monthName(ctx.monthKey)) + ' · ' + safeText(ctx.accountName) + ' · Valuta ' + safeText(ctx.displayCurrency) + '</div><div class="statement-opening">Saldo iniziale <strong>' + currencyFormatter(ctx.displayCurrency).format(ctx.opening) + '</strong></div><table class="statement-table"><thead><tr><th>Data</th><th>Descrizione</th><th class="num">Entrate</th><th class="num">Uscite</th><th class="num">Saldo progressivo</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5">Nessun movimento nel periodo selezionato.</td></tr>') + '</tbody></table><section class="statement-ending"><h2>Riepilogo del periodo</h2><div class="summary"><div>Entrate<strong>' + euro.format(ctx.totals.income) + '</strong></div><div>Uscite<strong>' + euro.format(ctx.totals.expense) + '</strong></div><div>Saldo finale · ' + safeText(ctx.displayCurrency) + '<strong>' + currencyFormatter(ctx.displayCurrency).format(ctx.closing) + '</strong></div></div><div class="foot">' + ctx.transactions.length + ' movimenti · Periodo dal ' + formatDate(ctx.start) + ' al ' + formatDate(ctx.end) + '. Prospetto personale non sostitutivo dell’estratto ufficiale della banca.</div></section>';
     printHtml('Estratto-conto-' + ctx.monthKey, content, { reportToolbar: true, toolbarTitle: 'Estratto conto' });
   }
   function exportOverviewStatementXlsx() {
@@ -4443,17 +4443,17 @@
     const summaryStart = rows.length;
     rows.push(
       ['RIEPILOGO DEL PERIODO'],
-      ['Totale entrate', ctx.totals.income],
-      ['Totale uscite', ctx.totals.expense],
-      ['Saldo finale', ctx.closing]
+      ['Totale entrate · EUR', ctx.totals.income],
+      ['Totale uscite · EUR', ctx.totals.expense],
+      ['Saldo finale · ' + ctx.displayCurrency, ctx.closing]
     );
     downloadXlsx('Estratto-conto-' + ctx.monthKey + '.xlsx', [{
-      name: 'Estratto conto', rows, titleRow: 0, headerRow: 5,
+      name: 'Estratto conto', rows, titleRow: 0, headerRow: 6,
       summaryRows: [summaryStart, summaryStart + 1, summaryStart + 2, summaryStart + 3],
-      currencyColumns: [1, 3, 4, 5], dateColumns: [0],
-      widths: [15, 42, 38, 18, 18, 21, 42, 16],
-      autoFilter: true, autoFilterEndRow: 6 + ctx.rows.length,
-      rowHeights: { 0: 26, 5: 30 }
+      currencyColumns: [3, 4, 5, 8, 9], dateColumns: [0],
+      widths: [15, 42, 38, 18, 18, 21, 42, 12, 18, 18, 16],
+      autoFilter: true, autoFilterEndRow: 7 + ctx.rows.length,
+      rowHeights: { 0: 26, 6: 30 }
     }]);
   }
   function exportStatementPdf() {
@@ -4481,8 +4481,15 @@
     printHtml('Report-' + code, content, { reportToolbar: true });
   }
   function exportStatementXlsx() {
-    const { monthKey, transactions, totals, accountName } = statementContext();
-    const rows = [['Data', 'Descrizione', 'Causale', 'Conto corrente', 'Contropartita', 'Importo', 'Stato'], ...transactions.map(tx => [tx.date, transactionDescription(tx) || transactionCausale(tx) || 'Movimento', transactionCausale(tx), accountLabel(tx.bankAccountId), tx.counterpartSplits?.length ? tx.counterpartSplits.map(s => accountLabel(s.accountId)).join('; ') : accountLabel(tx.counterpartAccountId), tx.amount, tx.status]), [], ['Mese', monthKey], ['Conto', accountName], ['Entrate', totals.income], ['Uscite', totals.expense], ['Saldo netto', totals.net]];
+    const { monthKey, transactions, totals, accountName, displayCurrency } = statementContext();
+    const rows = [['Data', 'Descrizione', 'Causale', 'Conto corrente', 'Contropartita', 'Valuta', 'Importo originale', 'Importo in valuta report', 'Controvalore EUR', 'Stato'],
+      ...transactions.map(tx => [tx.date, transactionDescription(tx) || transactionCausale(tx) || 'Movimento',
+        transactionCausale(tx), accountLabel(tx.bankAccountId),
+        tx.counterpartSplits?.length ? tx.counterpartSplits.map(s => accountLabel(s.accountId)).join('; ') : accountLabel(tx.counterpartAccountId),
+        transactionCurrencyCode(tx), transactionNativeAmount(tx),
+        statementAmount(tx, displayCurrency), transactionAmountInEur(tx) ?? 'Cambio n.d.', tx.status]),
+      [], ['Mese', monthKey], ['Conto', accountName], ['Valuta saldi e movimenti', displayCurrency],
+      ['Entrate · EUR', totals.income], ['Uscite · EUR', totals.expense], ['Saldo netto · EUR', totals.net]];
     downloadXlsx(`Movimenti-${monthKey}.xlsx`, [{ name: 'Movimenti', rows }]);
   }
   function exportReportXlsx() {
