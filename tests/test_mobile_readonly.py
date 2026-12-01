@@ -72,9 +72,9 @@ class MobileReadOnlyStructureTest(unittest.TestCase):
 
     def test_mobile_pages_and_assets_are_session_protected(self):
         self.assertIn('if path == "/mobile":', self.server)
-        self.assertIn('if path in ("/mobile.html", "/mobile.js", "/mobile.css", "/mobile.webmanifest"):', self.server)
+        self.assertIn('if path in ("/mobile.html", "/mobile.js", "/mobile.css", "/mobile.webmanifest", "/mobile-dark.webmanifest"):', self.server)
         for filename in ("mobile.html", "mobile.js", "mobile.css", "mobile.webmanifest",
-                         "mobile-login.html", "mobile-login.js", "mobile-login.css",
+                         "mobile-dark.webmanifest", "mobile-login.html", "mobile-login.js", "mobile-login.css",
                          "financial-engine.js", "service-worker.js"):
             self.assertTrue((WWW / filename).is_file(), filename)
         self.assertIn('"/mobile/service-worker.js"', self.server)
