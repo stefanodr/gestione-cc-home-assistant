@@ -92,6 +92,8 @@ const forecastContext = {
   state: { transactions: [], recurringRules: [] },
   normalize: value => String(value || '').toLowerCase().trim(),
   transactionDescription: tx => tx.description || '',
+  transactionAmountInEur: financialEngine.transactionAmountInEur,
+  splitAmountInEur: financialEngine.splitAmountInEur,
   localDateKey: () => '2026-11-09'
 };
 vm.createContext(forecastContext);

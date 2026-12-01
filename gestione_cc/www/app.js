@@ -2071,7 +2071,7 @@
   function renderPendingPreview() {
     const pending = pendingTransactions().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
     $('#pendingBadge').textContent = `${pendingTransactions().length} da rivedere`;
-    $('#pendingPreview').innerHTML = pending.length ? pending.map(tx => `<div class="pending-item"><div><div class="pending-name">${safeText(transactionDescription(tx) || transactionCausale(tx) || 'Movimento importato')}</div><div class="pending-date">${formatDate(tx.date)}</div></div><div class="pending-amount ${tx.amount >= 0 ? 'amount-in' : 'amount-out'}">${euro.format(tx.amount)}</div><div class="pending-suggest">Suggerimento: ${safeText(tx.suggestionLabel || 'da classificare')}</div></div>`).join('') : '<div class="empty-inline">Ottimo: non ci sono movimenti in attesa.</div>';
+    $('#pendingPreview').innerHTML = pending.length ? pending.map(tx => { const amount=transactionNativeAmount(tx)??tx.amount,currency=transactionCurrencyCode(tx); return `<div class="pending-item"><div><div class="pending-name">${safeText(transactionDescription(tx) || transactionCausale(tx) || 'Movimento importato')}</div><div class="pending-date">${formatDate(tx.date)}</div></div><div class="pending-amount ${amount >= 0 ? 'amount-in' : 'amount-out'}">${currencyFormatter(currency).format(amount)}</div><div class="pending-suggest">Suggerimento: ${safeText(tx.suggestionLabel || 'da classificare')}</div></div>`; }).join('') : '<div class="empty-inline">Ottimo: non ci sono movimenti in attesa.</div>';
   }
   function drawFlowChart() {
     const comps = monthComparisons(monthSelection());
@@ -2951,11 +2951,22 @@
   }
   function signedEuro(value) { return `${value > 0 ? '+' : value < 0 ? '−' : ''}${euro.format(Math.abs(value))}`; }
   function economicExpenseAmount(tx) {
-    if (tx.counterpartSplits?.length) return tx.counterpartSplits.reduce((sum, split) => sum + (isReportExpenseAccount(accountById(split.accountId)) ? Math.abs(Number(split.value) || 0) : 0), 0);
-    return isReportExpenseAccount(accountById(tx.counterpartAccountId)) ? Math.abs(tx.amount) : 0;
+    if (tx.counterpartSplits?.length) return tx.counterpartSplits.reduce((sum, split) => {
+      if (!isReportExpenseAccount(accountById(split.accountId))) return sum;
+      const value=splitAmountInEur(split,tx); return sum+(value===null?0:Math.abs(value));
+    }, 0);
+    if (!isReportExpenseAccount(accountById(tx.counterpartAccountId))) return 0;
+    const value=transactionAmountInEur(tx); return value===null?0:Math.abs(value);
   }
-  function reportExpenseIsUnclassified(tx) { return tx.status === 'pending' && tx.amount < 0 && !tx.counterpartAccountId && !tx.counterpartSplits?.length; }
-  function reportExpenseAmount(tx) { return economicExpenseAmount(tx) || (reportExpenseIsUnclassified(tx) ? Math.abs(tx.amount) : 0); }
+  function reportExpenseIsUnclassified(tx) {
+    const value=transactionAmountInEur(tx);
+    return tx.status === 'pending' && value !== null && value < 0 && !tx.counterpartAccountId && !tx.counterpartSplits?.length;
+  }
+  function reportExpenseAmount(tx) {
+    if(tx.counterpartSplits?.length||tx.counterpartAccountId)return economicExpenseAmount(tx);
+    const value=reportExpenseIsUnclassified(tx)?transactionAmountInEur(tx):null;
+    return value===null?0:Math.abs(value);
+  }
 
   function aggregateDeviationRows(rows) {
     // economicExpenseTotals stores each movement on its account and every
