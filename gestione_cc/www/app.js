@@ -575,6 +575,7 @@
     if (!state.accounts) { state.accounts = defaultAccounts(); changed = true; }
     if (!state.transactions) { state.transactions = []; changed = true; }
     if (!state.rules) { state.rules = []; changed = true; }
+    if (window.GestioneFinancialEngine?.normalizeCurrencyMetadata(state)) changed = true;
     // Additive finance-feature state: preserve existing archives and unknown fields.
     if (!Array.isArray(state.budgets)) { state.budgets = []; changed = true; }
     if (!Array.isArray(state.budgetSnapshots)) { state.budgetSnapshots = []; changed = true; }
@@ -3827,7 +3828,14 @@
     const doc = parseXml(text);
     const all = [...doc.getElementsByTagName('*')];
     const accountNodes = all.filter(el => el.localName === 'account' && childText(el, 'name') !== null && childText(el, 'type') !== null);
-    const rawAccounts = accountNodes.map(el => ({ id: childText(el, 'id'), name: childText(el, 'name'), type: String(childText(el, 'type') || '').toUpperCase(), parentId: childText(el, 'parent') }));
+    const rawAccounts = accountNodes.map(el => {
+      const commodity = directChild(el, 'commodity');
+      const commoditySpace = String(childText(commodity, 'space') || '').toUpperCase();
+      const commodityId = String(childText(commodity, 'id') || '').toUpperCase();
+      const currency = ['ISO4217', 'CURRENCY'].includes(commoditySpace) && /^[A-Z]{3}$/.test(commodityId) ? commodityId : null;
+      return { id: childText(el, 'id'), name: childText(el, 'name'), type: String(childText(el, 'type') || '').toUpperCase(),
+        parentId: childText(el, 'parent'), commoditySpace, commodityId, ...(currency ? { currency } : {}) };
+    });
     const rawById = new Map(rawAccounts.map(a => [a.id, a]));
     const pathMemo = new Map();
     const getPath = (id, stack = new Set()) => {
@@ -3846,15 +3854,61 @@
       const description = childText(node, 'description') || '';
       const posted = directChild(node, 'date-posted');
       const date = parseDate(childText(posted, 'date'));
+      const transactionCurrencyNode = directChild(node, 'currency');
+      const transactionCurrencySpace = String(childText(transactionCurrencyNode, 'space') || '').toUpperCase();
+      const transactionCurrency = String(childText(transactionCurrencyNode, 'id') || 'EUR').toUpperCase();
       const splitsNode = directChild(node, 'splits');
       const splitNodes = [...(splitsNode?.children || [])].filter(el => el.localName === 'split');
-      const splits = splitNodes.map(sp => ({ accountId: childText(sp, 'account'), value: parseRational(childText(sp, 'value')), memo: childText(sp, 'memo') || '' })).filter(s => s.accountId && Number.isFinite(s.value));
-      const bankSplits = splits.filter(s => isLiquidAccount(accountsById.get(s.accountId)));
+      const splits = splitNodes.map(sp => ({
+        accountId: childText(sp, 'account'),
+        value: parseRational(childText(sp, 'value')),
+        quantity: parseRational(childText(sp, 'quantity')),
+        memo: childText(sp, 'memo') || ''
+      })).filter(split => split.accountId && Number.isFinite(split.value));
+      const bankSplits = splits.filter(split => isLiquidAccount(accountsById.get(split.accountId)));
       for (const bankSplit of bankSplits) {
-        const counterpart = splits.filter(s => s !== bankSplit);
-        const uniqueIds = [...new Set(counterpart.map(s => s.accountId))];
+        const bankAccount = accountsById.get(bankSplit.accountId);
+        const bankCurrency = String(bankAccount?.currency || transactionCurrency || 'EUR').toUpperCase();
+        const bankAmount = Number.isFinite(bankSplit.quantity) ? bankSplit.quantity : bankSplit.value;
+        const bankUnitsPerTransactionUnit = bankSplit.value !== 0 ? bankAmount / bankSplit.value : NaN;
+        let exchangeRateToEur = bankCurrency === 'EUR' ? 1 : null;
+        if (bankCurrency !== 'EUR' && transactionCurrency === 'EUR' && Number.isFinite(bankUnitsPerTransactionUnit) && bankUnitsPerTransactionUnit !== 0) {
+          exchangeRateToEur = 1 / bankUnitsPerTransactionUnit;
+        } else if (bankCurrency !== 'EUR' && transactionCurrency !== 'EUR' && Number.isFinite(bankUnitsPerTransactionUnit) && bankUnitsPerTransactionUnit !== 0) {
+          const euroSplit = splits.find(split => accountsById.get(split.accountId)?.currency === 'EUR' &&
+            Number.isFinite(split.quantity) && split.value !== 0);
+          if (euroSplit) {
+            const euroUnitsPerTransactionUnit = euroSplit.quantity / euroSplit.value;
+            const candidateRate = euroUnitsPerTransactionUnit / bankUnitsPerTransactionUnit;
+            if (Number.isFinite(candidateRate) && candidateRate > 0) exchangeRateToEur = candidateRate;
+          }
+        }
+        const amountEur = Number.isFinite(exchangeRateToEur) ? Math.round((bankAmount * exchangeRateToEur + Number.EPSILON) * 100) / 100 : undefined;
+        const counterpart = splits.filter(split => split !== bankSplit).map(split => {
+          const account = accountsById.get(split.accountId);
+          const value = split.value * (Number.isFinite(bankUnitsPerTransactionUnit) ? bankUnitsPerTransactionUnit : 1);
+          return {
+            accountId: split.accountId, value, memo: split.memo,
+            currency: bankCurrency,
+            ...(Number.isFinite(exchangeRateToEur) ? { valueEur: Math.round((value * exchangeRateToEur + Number.EPSILON) * 100) / 100, exchangeRateToEur } : {}),
+            gnucashValue: split.value,
+            ...(Number.isFinite(split.quantity) ? { gnucashQuantity: split.quantity } : {}),
+            gnucashAccountCurrency: account?.currency || null
+          };
+        });
+        const uniqueIds = [...new Set(counterpart.map(split => split.accountId))];
         const singleAccountId = uniqueIds.length === 1 ? uniqueIds[0] : null;
-        const tx = { id: uid('g'), date, amount: bankSplit.value, payee: description, memo: bankSplit.memo, bankAccountId: bankSplit.accountId, counterpartAccountId: singleAccountId, status: 'confirmed', confidence: 1, source: 'gnucash', counterpartSplits: counterpart };
+        const tx = {
+          id: uid('g'), date, amount: bankAmount, currency: bankCurrency,
+          ...(amountEur !== undefined ? { amountEur, exchangeRateToEur } : {}),
+          gnucashTransactionCurrency: transactionCurrency,
+          gnucashTransactionCurrencySpace: transactionCurrencySpace,
+          gnucashBankSplitValue: bankSplit.value,
+          ...(Number.isFinite(bankSplit.quantity) ? { gnucashBankSplitQuantity: bankSplit.quantity } : {}),
+          payee: description, memo: bankSplit.memo, bankAccountId: bankSplit.accountId,
+          counterpartAccountId: singleAccountId, status: 'confirmed', confidence: 1,
+          source: 'gnucash', counterpartSplits: counterpart
+        };
         transactions.push(tx);
         if (singleAccountId && date) {
           addTrainingRule(rules, 'payee', description, singleAccountId);
