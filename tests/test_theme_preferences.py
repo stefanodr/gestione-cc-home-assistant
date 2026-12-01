@@ -41,6 +41,8 @@ class ThemePreferenceTest(unittest.TestCase):
         self.assertIn("'X-CSRF-Token':csrf", js)
         self.assertIn("body:JSON.stringify({theme:next})", js)
         self.assertIn("app-theme-change", js)
+        self.assertIn("/manifest-dark.webmanifest", js)
+        self.assertIn("/mobile-dark.webmanifest", js)
 
 
 if __name__ == "__main__":
