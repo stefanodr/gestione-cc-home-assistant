@@ -896,6 +896,52 @@ def valid_state(state):
         if not isinstance(tx.get('date'), str): return False
     return True
 
+def transaction_links_account(transaction, account_id):
+    account_id = str(account_id)
+    return (
+        str(transaction.get("bankAccountId") or "") == account_id
+        or str(transaction.get("counterpartAccountId") or "") == account_id
+        or str(transaction.get("suggestionId") or "") == account_id
+        or any(str(split.get("accountId") or "") == account_id
+               for split in (transaction.get("counterpartSplits") or [])
+               if isinstance(split, dict))
+    )
+
+
+def state_transition_error(old_state, new_state):
+    """Protect account currency and historical transaction references on every state save."""
+    if not isinstance(old_state, dict):
+        return None
+    old_accounts = {str(item.get("id")): item for item in old_state.get("accounts", []) if isinstance(item, dict)}
+    new_accounts = {str(item.get("id")): item for item in new_state.get("accounts", []) if isinstance(item, dict)}
+    old_transactions = {str(item.get("id")): item for item in old_state.get("transactions", []) if isinstance(item, dict)}
+    new_transactions = {str(item.get("id")): item for item in new_state.get("transactions", []) if isinstance(item, dict)}
+
+    for account_id, previous in old_accounts.items():
+        current = new_accounts.get(account_id)
+        if current is not None:
+            previous_type = str(previous.get("type") or "").upper()
+            current_type = str(current.get("type") or "").upper()
+            has_currency = (
+                previous_type in ("BANK", "CASH") or current_type in ("BANK", "CASH")
+                or "currency" in previous or "currency" in current
+            )
+            if has_currency:
+                old_currency = str(previous.get("currency") or "EUR").strip().upper()
+                new_currency = str(current.get("currency") or "EUR").strip().upper()
+                if old_currency != new_currency:
+                    return "La valuta di un conto esistente non può essere modificata. Se è stata scelta per errore, elimina il conto solo se non ha movimenti e ricrealo con la valuta corretta."
+            continue
+
+        # A linked account can be removed only after its transactions have been retained and reassigned.
+        for transaction_id, previous_tx in old_transactions.items():
+            if not transaction_links_account(previous_tx, account_id):
+                continue
+            current_tx = new_transactions.get(transaction_id)
+            if current_tx is None or transaction_links_account(current_tx, account_id):
+                return "Impossibile eliminare il conto: contiene movimenti registrati. Riassegna i movimenti senza cancellarli e riprova."
+    return None
+
 def verify_pin(pin):
     with db() as c:
         row = c.execute("SELECT username,salt,password_hash,iterations FROM users ORDER BY rowid LIMIT 1").fetchone()
@@ -1893,6 +1939,11 @@ class Handler(BaseHTTPRequestHandler):
                 revision = current + 1
                 old_row = c.execute("SELECT state_json FROM app_state WHERE id=1").fetchone()
                 old_state = json.loads(old_row["state_json"]) if old_row else None
+                transition_error = state_transition_error(old_state, state)
+                if transition_error:
+                    c.rollback()
+                    self.send_json(409, {"error": transition_error})
+                    return
                 record_transaction_changes(c, old_state, state, "updated")
                 c.execute("INSERT INTO app_state(id,state_json,updated_at,revision) VALUES(1,?,datetime('now'),?) ON CONFLICT(id) DO UPDATE SET state_json=excluded.state_json, updated_at=excluded.updated_at, revision=excluded.revision", (json.dumps(state,ensure_ascii=False), revision))
                 c.execute("INSERT INTO audit(at,event) VALUES(datetime('now'),?)", ("state_saved",))
