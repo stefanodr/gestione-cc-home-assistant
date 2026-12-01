@@ -1029,7 +1029,7 @@ class Handler(BaseHTTPRequestHandler):
         active_session = self.session()
         if active_session and active_session.get("role") == "readonly" and path not in {
             "/", "/mobile", "/mobile/", "/mobile/login", "/mobile.html", "/mobile.js", "/mobile.css",
-            "/mobile.webmanifest", "/mobile-login.html", "/mobile-login.js", "/mobile-login.css",
+            "/mobile.webmanifest", "/mobile-dark.webmanifest", "/mobile-login.html", "/mobile-login.js", "/mobile-login.css",
             "/financial-engine.js", "/mobile/service-worker.js", "/brand-logo.svg", "/app-icon-192.png", "/app-icon-512.png", "/service-worker.js",
             "/api/status", "/api/mobile/state", "/api/mobile/theme"
         }:
@@ -1212,7 +1212,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
             path = "/mobile.html"
-        if path in ("/mobile.html", "/mobile.js", "/mobile.css", "/mobile.webmanifest"):
+        if path in ("/mobile.html", "/mobile.js", "/mobile.css", "/mobile.webmanifest", "/mobile-dark.webmanifest"):
             item = self.session()
             if not item or item.get("role") != "readonly":
                 self.send_response(303)
