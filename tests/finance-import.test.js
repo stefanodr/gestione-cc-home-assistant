@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const financialEngine = require('../gestione_cc/www/financial-engine.js');
 
 (async () => {
 
@@ -169,7 +170,10 @@ const forecastBuildContext = {
   transactionDescription: tx => tx.description || '',
   localDateKey: () => '2026-11-09',
   requestAnimationFrame: callback => setImmediate(callback),
-  accountById: id => forecastBuildContext.state.accounts.find(a => a.id === id)
+  accountById: id => forecastBuildContext.state.accounts.find(a => a.id === id),
+  normalizeCurrencyCode: financialEngine.normalizeCurrency,
+  transactionAmountInEur: financialEngine.transactionAmountInEur,
+  splitAmountInEur: financialEngine.splitAmountInEur
 };
 vm.createContext(forecastBuildContext);
 const buildHelpers = [
