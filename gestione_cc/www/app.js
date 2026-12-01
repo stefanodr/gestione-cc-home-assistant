@@ -20,7 +20,12 @@
     return currencyFormatterCache.get(key);
   }
   function transactionCurrencyCode(tx) {
-    return normalizeCurrencyCode(tx?.currency || accountById(tx?.bankAccountId)?.currency || 'EUR');
+    return normalizeCurrencyCode(tx?.nativeCurrency && tx?.nativeAmount !== undefined
+      ? tx.nativeCurrency : (tx?.currency || accountById(tx?.bankAccountId)?.currency || 'EUR'));
+  }
+  function transactionNativeAmount(tx) {
+    const value = tx?.nativeCurrency && tx?.nativeAmount !== undefined ? Number(tx.nativeAmount) : Number(tx?.amount);
+    return Number.isFinite(value) ? value : null;
   }
   function transactionAmountInEur(tx) {
     const value = window.GestioneFinancialEngine?.transactionAmountInEur(tx || {});
@@ -1961,7 +1966,11 @@
     const openingBase = accountFilter === 'all' || String(accountFilter) === String(state.bankAccountId || '')
       ? Number(state.openingBalance || 0) : 0;
     const movementBalance = transactions.reduce((sum, tx) => {
-      if (!allAccounts) return sum + (Number(tx.amount) || 0);
+      if (!allAccounts) {
+        const txCurrency = transactionCurrencyCode(tx);
+        const nativeAmount = transactionNativeAmount(tx);
+        return txCurrency === currency && nativeAmount !== null ? sum + nativeAmount : sum;
+      }
       const valueEur = transactionAmountInEur(tx);
       return valueEur === null ? sum : sum + valueEur;
     }, 0);
@@ -2347,7 +2356,9 @@
           ? `<button class="row-action row-action-review" data-edit-tx="${safeText(item.id)}">Rivedi</button> <button class="row-action row-action-split" data-split-tx="${safeText(item.id)}">Ripartisci</button>`
           : `<button class="row-action row-action-split" data-split-tx="${safeText(item.id)}">Dividi</button> <button class="row-action row-action-review" data-confirm-tx="${safeText(item.id)}">Conferma</button>`;
       const attachmentCount = Number(attachmentCounts[item.id] || 0);
-      return `<tr><td class="tx-select-cell">${selectionCell}</td><td class="date-cell">${formatDate(item.date)}</td><td class="name-cell"><span class="name-primary"><strong>${primaryLabel}</strong>${safeText(primaryText)}</span>${causaleRow}</td><td class="amount-cell ${item.amount >= 0 ? 'amount-in' : 'amount-out'}">${currencyFormatter(transactionCurrencyCode(item)).format(item.amount)}</td><td><span class="name-secondary">${safeText(accountPathAt(accountById(item.bankAccountId), item.date))}</span></td><td>${accountCell}</td><td><span class="confidence ${confidenceClass}">${confidenceLabel}</span></td><td><span class="status-chip ${item.counterpartSplits?.length > 1 ? 'status-confirmed' : item.status === 'confirmed' ? 'status-confirmed' : 'status-pending'}">${item.counterpartSplits?.length > 1 ? 'Suddiviso' : item.status === 'confirmed' ? 'Confermato' : 'Da rivedere'}</span></td><td class="transaction-actions">${actions} <span class="attachment-action-wrap"><button class="row-action" data-attachments-tx="${safeText(item.id)}">Allegati</button><span class="attachment-count-badge ${attachmentCount ? '' : 'hidden'}" aria-label="${attachmentCount} allegati">${attachmentCount}</span></span> <button class="row-action" data-history-tx="${safeText(item.id)}">Storico</button> <button class="row-action row-action-danger" data-delete-tx="${safeText(item.id)}">Elimina</button></td></tr>`;
+      const displayAmount = transactionNativeAmount(item);
+      const displayCurrency = transactionCurrencyCode(item);
+      return `<tr><td class="tx-select-cell">${selectionCell}</td><td class="date-cell">${formatDate(item.date)}</td><td class="name-cell"><span class="name-primary"><strong>${primaryLabel}</strong>${safeText(primaryText)}</span>${causaleRow}</td><td class="amount-cell ${displayAmount >= 0 ? 'amount-in' : 'amount-out'}">${currencyFormatter(displayCurrency).format(displayAmount ?? item.amount)}</td><td><span class="name-secondary">${safeText(accountPathAt(accountById(item.bankAccountId), item.date))}</span></td><td>${accountCell}</td><td><span class="confidence ${confidenceClass}">${confidenceLabel}</span></td><td><span class="status-chip ${item.counterpartSplits?.length > 1 ? 'status-confirmed' : item.status === 'confirmed' ? 'status-confirmed' : 'status-pending'}">${item.counterpartSplits?.length > 1 ? 'Suddiviso' : item.status === 'confirmed' ? 'Confermato' : 'Da rivedere'}</span></td><td class="transaction-actions">${actions} <span class="attachment-action-wrap"><button class="row-action" data-attachments-tx="${safeText(item.id)}">Allegati</button><span class="attachment-count-badge ${attachmentCount ? '' : 'hidden'}" aria-label="${attachmentCount} allegati">${attachmentCount}</span></span> <button class="row-action" data-history-tx="${safeText(item.id)}">Storico</button> <button class="row-action row-action-danger" data-delete-tx="${safeText(item.id)}">Elimina</button></td></tr>`;
     }).join('');
     $$('[data-select-tx]', body).forEach(input => input.addEventListener('change', () => {
       if (input.checked) transactionSelection.add(input.dataset.selectTx);
