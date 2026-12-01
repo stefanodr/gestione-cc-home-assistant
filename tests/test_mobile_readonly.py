@@ -33,7 +33,7 @@ class MobileReadOnlyStructureTest(unittest.TestCase):
     def test_mobile_session_is_read_only_for_all_other_post_routes(self):
         self.assertIn('active_session.get("role") == "readonly" and path not in {"/api/mobile/login", "/api/mobile/logout", "/api/mobile/theme"}', self.server)
         self.assertIn('urlparse(self.path).path not in ("/api/mobile/logout", "/api/mobile/theme")', self.server)
-        self.assertIn('if path == "/api/ui/theme":', self.server)
+        self.assertIn('if path in ("/api/ui/theme", "/api/mobile/theme"):', self.server)
         self.assertIn('theme not in ("light", "dark")', self.server)
         self.assertIn('integration_set_setting("ui_theme", theme)', self.server)
         self.assertIn('if item.get("role") != "readonly":', self.server)
