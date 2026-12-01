@@ -32,6 +32,8 @@ jobs:
           node --check gestione_cc/www/financial-engine.js
       - name: Test mobile read-only security
         run: python -m unittest discover -s tests -p 'test_mobile_readonly.py' -v
+      - name: Test shared theme preference security and UI
+        run: python -m unittest discover -s tests -p 'test_theme_preferences.py' -v
       - name: Test transaction audit history
         run: python tests/test_transaction_audit.py
       - name: Test document OCR helpers
