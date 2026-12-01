@@ -940,6 +940,8 @@ def state_transition_error(old_state, new_state):
             current_tx = new_transactions.get(transaction_id)
             if current_tx is None or transaction_links_account(current_tx, account_id):
                 return "Impossibile eliminare il conto: contiene movimenti registrati. Riassegna i movimenti senza cancellarli e riprova."
+        if any(transaction_links_account(tx, account_id) for tx in new_transactions.values()):
+            return "Impossibile eliminare il conto: un movimento continua a fare riferimento a questo conto."
     return None
 
 def verify_pin(pin):
