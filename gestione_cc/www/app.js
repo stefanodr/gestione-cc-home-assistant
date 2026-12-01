@@ -3916,7 +3916,8 @@
           addTrainingRule(rules, 'memo', bankSplit.memo, singleAccountId);
         }
       }
-        const ruleMap = new Map();
+    }
+    const ruleMap = new Map();
     for (const rule of rules) {
       const key = `${rule.field}\u0000${rule.token}\u0000${rule.accountId}`;
       const existing = ruleMap.get(key);
