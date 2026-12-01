@@ -816,6 +816,12 @@
     $('#transactionBulkCounterpart')?.addEventListener('change', () => updateTransactionBulkUi());
     $('#applyBulkCounterpart')?.addEventListener('click', applyBulkCounterpartChange);
     $('#addManualTransaction')?.addEventListener('click', openManualTransaction);
+    $('#addCurrencyTransfer')?.addEventListener('click', openTransferModal);
+    $('#closeTransferModal')?.addEventListener('click', closeTransferModal);
+    $('#cancelTransferModal')?.addEventListener('click', closeTransferModal);
+    $('#saveCurrencyTransfer')?.addEventListener('click', saveCurrencyTransfer);
+    $('#transferSourceAccount')?.addEventListener('change', updateTransferCurrencyHints);
+    $('#transferTargetAccount')?.addEventListener('change', updateTransferCurrencyHints);
     $('#closeManualTransaction')?.addEventListener('click', closeManualTransaction);
     $('#cancelManualTransaction')?.addEventListener('click', closeManualTransaction);
     $('#manualBankAccount')?.addEventListener('change', populateManualCounterAccounts);
@@ -2552,6 +2558,76 @@
     const accounts = state.accounts.filter(a => !['ROOT', 'TRADING'].includes(a.type)).sort((a, b) => a.path.localeCompare(b.path, appLocale(), { sensitivity: 'base' }));
     list.innerHTML = accounts.map(a => `<option value="${safeText(accountDisplayLabel(a))}"></option>`).join('');
   }
+  function transferRateField(id, currency) {
+    const field = $(id), foreign = normalizeCurrencyCode(currency) !== 'EUR';
+    if (!field) return;
+    field.disabled = !foreign; field.required = foreign;
+    if (!foreign) field.value = '1';
+    else if (field.value === '1') field.value = '';
+  }
+  function updateTransferCurrencyHints() {
+    const source = accountById($('#transferSourceAccount')?.value);
+    const target = accountById($('#transferTargetAccount')?.value);
+    transferRateField('#transferSourceRate', source?.currency || 'EUR');
+    transferRateField('#transferTargetRate', target?.currency || 'EUR');
+    if ($('#transferSourceHint')) $('#transferSourceHint').textContent = 'Valuta origine: ' + normalizeCurrencyCode(source?.currency || 'EUR');
+    if ($('#transferTargetHint')) $('#transferTargetHint').textContent = 'Valuta destinazione: ' + normalizeCurrencyCode(target?.currency || 'EUR');
+  }
+  function openTransferModal() {
+    const accounts = state.accounts.filter(isLiquidAccount).sort((a,b)=>a.path.localeCompare(b.path,appLocale()));
+    const options = accounts.map(account => '<option value="' + safeText(account.id) + '">' +
+      safeText(accountDisplayLabel(account)) + ' · ' + safeText(normalizeCurrencyCode(account.currency || 'EUR')) + '</option>').join('');
+    $('#transferSourceAccount').innerHTML = options;
+    $('#transferTargetAccount').innerHTML = options;
+    const preferred = state.reportAccountId || state.bankAccountId;
+    if (accounts.some(account => account.id === preferred)) $('#transferSourceAccount').value = preferred;
+    const other = accounts.find(account => account.id !== $('#transferSourceAccount').value);
+    if (other) $('#transferTargetAccount').value = other.id;
+    $('#transferDate').value = localDateKey(new Date());
+    $('#transferDescription').value = 'Trasferimento tra conti';
+    $('#transferSourceAmount').value = ''; $('#transferTargetAmount').value = '';
+    $('#transferFee').value = '0'; $('#transferSourceRate').value = ''; $('#transferTargetRate').value = '';
+    const fees = state.accounts.filter(account => account.type === 'EXPENSE' && account.hierarchyType !== 'Mastro')
+      .sort((a,b)=>a.path.localeCompare(b.path,appLocale()));
+    $('#transferFeeAccount').innerHTML = '<option value="">Seleziona categoria commissioni…</option>' +
+      fees.map(account => '<option value="' + safeText(account.id) + '">' + safeText(accountDisplayLabel(account)) + '</option>').join('');
+    updateTransferCurrencyHints(); $('#transferModal').classList.remove('hidden');
+  }
+  function closeTransferModal() { $('#transferModal').classList.add('hidden'); }
+  async function saveCurrencyTransfer() {
+    const date = $('#transferDate').value, source = accountById($('#transferSourceAccount').value);
+    const target = accountById($('#transferTargetAccount').value);
+    const sourceAmount = parseAmount($('#transferSourceAmount').value);
+    const targetAmount = parseAmount($('#transferTargetAmount').value);
+    const fee = parseAmount($('#transferFee').value || '0');
+    const sourceRate = normalizeCurrencyCode(source?.currency || 'EUR') === 'EUR' ? 1 : Number(String($('#transferSourceRate').value || '').replace(',', '.'));
+    const targetRate = normalizeCurrencyCode(target?.currency || 'EUR') === 'EUR' ? 1 : Number(String($('#transferTargetRate').value || '').replace(',', '.'));
+    const feeAccountId = $('#transferFeeAccount').value || null;
+    const description = $('#transferDescription').value.trim() || 'Trasferimento tra conti';
+    if (!date || !source || !target || source.id === target.id || !Number.isFinite(sourceAmount) || sourceAmount <= 0 ||
+        !Number.isFinite(targetAmount) || targetAmount <= 0 || !Number.isFinite(fee) || fee < 0) {
+      showNotice('Dati trasferimento incompleti', 'Seleziona due conti diversi e inserisci entrambi gli importi in valuta nativa.'); return;
+    }
+    if ((normalizeCurrencyCode(source.currency || 'EUR') !== 'EUR' && (!Number.isFinite(sourceRate) || sourceRate <= 0)) ||
+        (normalizeCurrencyCode(target.currency || 'EUR') !== 'EUR' && (!Number.isFinite(targetRate) || targetRate <= 0))) {
+      showNotice('Cambio storico mancante', 'Inserisci il cambio EUR per unità della valuta sia del conto origine sia del conto destinazione.'); return;
+    }
+    if (fee > 0 && !feeAccountId) { showNotice('Categoria commissioni mancante', 'Se il trasferimento prevede una commissione, seleziona la categoria di spesa da utilizzare.'); return; }
+    try {
+      const pair = window.GestioneFinancialEngine.createTransferPair({ id: uid('fx'), date, sourceAccount: source,
+        targetAccount: target, sourceAmount, targetAmount, sourceExchangeRateToEur: sourceRate,
+        targetExchangeRateToEur: targetRate, fee, feeAccountId, description });
+      state.transactions.push(...pair);
+      if (!await saveState()) {
+        const ids = new Set(pair.map(item => item.id));
+        state.transactions = state.transactions.filter(item => !ids.has(item.id));
+        showNotice('Trasferimento non salvato', 'Il server non ha confermato il salvataggio. I due movimenti sono stati annullati.'); return;
+      }
+      closeTransferModal(); renderAll();
+      showNotice('Trasferimento registrato', 'Sono stati creati i due movimenti collegati, con i cambi storici e le eventuali commissioni.');
+    } catch (error) { showNotice('Trasferimento non valido', error?.message || 'Controlla gli importi e i cambi inseriti.'); }
+  }
+
   function openManualTransaction() {
     const banks = state.accounts.filter(isLiquidAccount).sort((a, b) => a.path.localeCompare(b.path, appLocale()));
     $('#manualBankAccount').innerHTML = banks.map(a => `<option value="${safeText(a.id)}">${safeText(accountDisplayLabel(a))}</option>`).join('');
