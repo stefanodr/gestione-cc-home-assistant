@@ -54,7 +54,7 @@ class ThemePreferenceTest(unittest.TestCase):
         self.assertIn('Valuta conto', html)
         self.assertNotIn('Valuta conto liquido', html)
         self.assertNotIn("data-account-currency", app)
-        self.assertIn("function state_transition_error(old_state, new_state):", SERVER)
+        self.assertIn("def state_transition_error(old_state, new_state):", SERVER)
         self.assertIn("if old_currency != new_currency:", SERVER)
         self.assertIn("transaction_links_account(previous_tx, account_id)", SERVER)
 
