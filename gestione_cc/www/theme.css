@@ -127,3 +127,40 @@ html[data-theme="dark"] .modal-card .button-quiet { background:#23332f!important
   html[data-theme="dark"] .theme-toggle,
   html[data-theme="dark"] .bottom-nav { display:none!important; }
 }
+
+/* Dark palette for all desktop reusable surfaces and controls. */
+html[data-theme="dark"]{color-scheme:dark;--ink:#e4eeeb;--muted:#a5b8b2;--line:#344541;--paper:#111b1a;--white:#1b2927;--teal:#55b6a5;--teal-dark:#398f82;--mint:#263f39;--nav:#0b1514;--shadow:0 10px 32px rgba(0,0,0,.22);--panel:#1b2927;--text:#e4eeeb;--border:#344541}
+html[data-theme="dark"] body,html[data-theme="dark"] .app-shell,html[data-theme="dark"] .main-area{background:#111b1a!important;color:#e4eeeb!important}
+html[data-theme="dark"] .topbar,html[data-theme="dark"] .panel,html[data-theme="dark"] .metric-card,html[data-theme="dark"] .setting-card,html[data-theme="dark"] .modal-card,html[data-theme="dark"] .table-panel,html[data-theme="dark"] .report-card,html[data-theme="dark"] .chart-card,html[data-theme="dark"] .empty-state,html[data-theme="dark"] .search-card,html[data-theme="dark"] .document-card,html[data-theme="dark"] .budget-card,html[data-theme="dark"] .account-summary-card,html[data-theme="dark"] .table-scroll,html[data-theme="dark"] .report-category-table,html[data-theme="dark"] .account-movement-filter-banner,html[data-theme="dark"] .forecast-card,html[data-theme="dark"] .comparison-panel,html[data-theme="dark"] .chart-panel,html[data-theme="dark"] .pending-panel,html[data-theme="dark"] .document-metadata-card,html[data-theme="dark"] .guide-topic,html[data-theme="dark"] .guide-search,html[data-theme="dark"] .pagination-bar{background-color:#1b2927!important;color:#e4eeeb!important;border-color:#344541!important}
+html[data-theme="dark"] .sidebar{background:#0b1514!important;color:#e4eeeb!important}
+html[data-theme="dark"] .breadcrumbs strong,html[data-theme="dark"] .page-heading h1,html[data-theme="dark"] .panel h2,html[data-theme="dark"] .panel h3,html[data-theme="dark"] .setting-card h2,html[data-theme="dark"] .modal-card h2,html[data-theme="dark"] .data-table td,html[data-theme="dark"] .data-table th,html[data-theme="dark"] .compact-table td,html[data-theme="dark"] .account-path-name,html[data-theme="dark"] .empty-state strong,html[data-theme="dark"] .setting-row strong,html[data-theme="dark"] .account-summary-card strong{color:#e4eeeb!important}
+html[data-theme="dark"] .subtitle,html[data-theme="dark"] .panel-subtitle,html[data-theme="dark"] .eyebrow,html[data-theme="dark"] .period-control,html[data-theme="dark"] .setting-card p,html[data-theme="dark"] .setting-row,html[data-theme="dark"] .account-summary-card span,html[data-theme="dark"] .account-currency-note,html[data-theme="dark"] .account-currency-static,html[data-theme="dark"] .modal-card p,html[data-theme="dark"] .account-modal-fields label,html[data-theme="dark"] .account-currency-help,html[data-theme="dark"] .app-footer{color:#a5b8b2!important}
+html[data-theme="dark"] input:not([type=checkbox]):not([type=radio]),html[data-theme="dark"] select,html[data-theme="dark"] textarea,html[data-theme="dark"] .period-control input,html[data-theme="dark"] .heading-actions select,html[data-theme="dark"] .heading-actions input,html[data-theme="dark"] .account-currency-select,html[data-theme="dark"] .account-modal-fields select,html[data-theme="dark"] .account-modal-fields input,html[data-theme="dark"] .pin-settings-field input{background:#111d1b!important;color:#e4eeeb!important;border-color:#435751!important}
+html[data-theme="dark"] .button-quiet,html[data-theme="dark"] .button-outline,html[data-theme="dark"] .icon-button,html[data-theme="dark"] .row-action,html[data-theme="dark"] .period-arrow,html[data-theme="dark"] .sidebar-toggle,html[data-theme="dark"] .segmented,html[data-theme="dark"] .segmented button{background:#23332f!important;color:#d5e5df!important;border-color:#435751!important}
+html[data-theme="dark"] .button-primary{background:#247f73!important;color:#fff!important}
+html[data-theme="dark"] .button-danger{background:#402725!important;color:#ffc8bd!important;border-color:#69413a!important}
+html[data-theme="dark"] .data-table th,html[data-theme="dark"] .compact-table th{background:#23332f!important;color:#c7d8d1!important}
+html[data-theme="dark"] .data-table td,html[data-theme="dark"] .data-table th,html[data-theme="dark"] .compact-table td,html[data-theme="dark"] .compact-table th,html[data-theme="dark"] .setting-row{border-color:#344541!important}
+html[data-theme="dark"] .data-table tr:hover td,html[data-theme="dark"] .compact-table tr:hover td{background:#22332f!important}
+html[data-theme="dark"] .account-type,html[data-theme="dark"] .badge-muted,html[data-theme="dark"] .account-tags span{background:#263c36!important;color:#b9d8cd!important}
+html[data-theme="dark"] .class-balance{background:#243b4b!important;color:#b9d5ed!important}
+html[data-theme="dark"] .class-economic{background:#493629!important;color:#f0c49d!important}
+html[data-theme="dark"] .class-technical{background:#39334d!important;color:#d0c4f3!important}
+html[data-theme="dark"] .class-structural{background:#343b39!important;color:#c0cbc7!important}
+html[data-theme="dark"] .empty-icon,html[data-theme="dark"] .setting-icon{background:#263f39!important;color:#a8d7ca!important}
+html[data-theme="dark"] .demo-banner{background:#392f1c!important;color:#f0d99f!important;border-color:#66532b!important}
+html[data-theme="dark"] .modal-backdrop{background:rgba(0,0,0,.72)!important}
+html[data-theme="dark"] .theme-toggle{background:#23332f!important;color:#e4eeeb!important;border-color:#435751!important}
+html[data-theme="dark"] [style*="background:white"],html[data-theme="dark"] [style*="background: white"],html[data-theme="dark"] [style*="background:#fff"],html[data-theme="dark"] [style*="background: #fff"],html[data-theme="dark"] [style*="background-color:white"],html[data-theme="dark"] [style*="background-color: white"]{background-color:#1b2927!important;color:#e4eeeb!important;border-color:#344541!important}
+.theme-toggle{width:auto;min-width:104px;height:36px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 11px;border:1px solid #d5e0dc;border-radius:999px;background:#fff;color:#36534c;font-size:12px;font-weight:700;white-space:nowrap}
+.theme-toggle-icon{font-size:16px;line-height:1}.theme-toggle-label{font-size:12px}
+.account-currency-note{margin:0 0 12px;color:#71817d;font-size:12px;line-height:1.5}
+.account-currency-select{min-width:78px;padding:6px 8px;border:1px solid #dce5e2;border-radius:7px;background:#fff;color:#344945;font:inherit;font-weight:650}
+.account-currency-static{font-size:11px;color:#71817d;font-weight:650}
+.account-modal-fields{display:grid;grid-template-columns:1fr;gap:8px;text-align:left;margin:18px 0}
+.account-modal-fields>label:not(.account-economic-toggle){font-size:11px;font-weight:650;color:#53645f}
+.account-modal-fields input,.account-modal-fields select{width:100%;min-height:40px;padding:9px 10px;border:1px solid #dce5e2;border-radius:7px;background:#fff;color:#344945;font-size:13px}
+.account-currency-help{font-size:10px;color:#71817d;margin-top:-3px}
+.account-modal-card{max-height:calc(100vh - 32px);overflow:auto;text-align:left}
+.account-modal-card>.modal-symbol,.account-modal-card>h2,.account-modal-card>p{text-align:center}
+@media(max-width:620px){.top-actions .theme-toggle{min-width:0;height:32px;padding:0 7px}.top-actions .theme-toggle-label{font-size:11px}}
