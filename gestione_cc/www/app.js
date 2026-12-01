@@ -2701,7 +2701,13 @@
     const select = $(`.account-select[data-tx="${CSS.escape(id)}"]`);
     const accountId = select ? state.accounts.find(a => normalize(a.path) === normalize(select.value))?.id : tx.suggestionId;
     if (!accountId) { showNotice('Scegli un conto', 'Seleziona il conto di contropartita prima di confermare.'); return; }
-    tx.counterpartAccountId = accountId; tx.counterpartSplits = [{ accountId, value: -tx.amount, memo: tx.memo || '' }]; tx.suggestionId = accountId; tx.status = 'confirmed'; tx.confidence = 1;
+    tx.counterpartAccountId = accountId;
+    const txCurrency = transactionCurrencyCode(tx), splitValue = -tx.amount;
+    const splitEur = window.GestioneFinancialEngine?.splitAmountInEur({ value: splitValue, currency: txCurrency, exchangeRateToEur: tx.exchangeRateToEur }, tx);
+    tx.counterpartSplits = [{ accountId, value: splitValue, currency: txCurrency,
+      ...(Number.isFinite(splitEur) ? { valueEur: splitEur } : {}),
+      ...(Number.isFinite(Number(tx.exchangeRateToEur)) ? { exchangeRateToEur: Number(tx.exchangeRateToEur) } : {}), memo: tx.memo || '' }];
+    tx.suggestionId = accountId; tx.status = 'confirmed'; tx.confidence = 1;
     learnRule('payee', tx.payee, accountId);
     learnRule('memo', tx.memo, accountId);
     state.transactions.filter(other => other.status === 'pending').forEach(other => {
@@ -2716,7 +2722,8 @@
     refreshAccountSearchOptions();
     splitEditingId = id;
     $('#splitTitle').textContent = tx.payee || 'Movimento importato';
-    $('#splitSubtitle').textContent = `${formatDate(tx.date)} · ${tx.amount < 0 ? 'suddividi l’uscita' : 'suddividi l’entrata'} di ${euro.format(Math.abs(tx.amount))} tra una o più voci. La somma da assegnare è ${euro.format(-tx.amount)}.`;
+    const txCurrency = transactionCurrencyCode(tx), txFormatter = currencyFormatter(txCurrency);
+    $('#splitSubtitle').textContent = `${formatDate(tx.date)} · ${tx.amount < 0 ? 'suddividi l’uscita' : 'suddividi l’entrata'} di ${txFormatter.format(Math.abs(tx.amount))} tra una o più voci. La somma da assegnare è ${txFormatter.format(-tx.amount)}.`;
     const rows = tx.counterpartSplits?.length ? tx.counterpartSplits : [{ accountId: tx.counterpartAccountId || tx.suggestionId || defaultCounterAccount(tx.amount), value: -tx.amount, memo: tx.memo || '' }];
     $('#splitRows').innerHTML = rows.map(row => splitRowHtml(row)).join('');
     $('#splitModal').classList.remove('hidden');
@@ -2743,9 +2750,10 @@
     const rows = $$('.split-row', $('#splitRows'));
     const amounts = rows.map(row => parseAmount($('.split-amount', row).value));
     const total = amounts.reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0);
-    $('#splitTotal').textContent = euro.format(total);
+    const formatter = currencyFormatter(transactionCurrencyCode(tx));
+    $('#splitTotal').textContent = formatter.format(total);
     const remaining = -tx.amount - total;
-    $('#splitRemaining').textContent = euro.format(remaining);
+    $('#splitRemaining').textContent = formatter.format(remaining);
     $('#splitRemaining').className = Math.abs(remaining) <= .005 ? 'split-balance-ok' : 'split-balance-missing';
     const complete = rows.length > 0 && rows.every((row, index) => {
       const path = $('.split-account-search', row).value.trim();
@@ -2762,7 +2770,11 @@
     const splits = $$('.split-row', $('#splitRows')).map(row => {
       const selectedPath = $('.split-account-search', row).value.trim();
       const account = state.accounts.find(a => normalize(a.path) === normalize(selectedPath));
-      return { accountId: account?.id || '', value: parseAmount($('.split-amount', row).value), memo: tx.memo || '' };
+      const value = parseAmount($('.split-amount', row).value), currency = transactionCurrencyCode(tx);
+      const valueEur = window.GestioneFinancialEngine?.splitAmountInEur({ value, currency, exchangeRateToEur: tx.exchangeRateToEur }, tx);
+      return { accountId: account?.id || '', value, currency,
+        ...(Number.isFinite(valueEur) ? { valueEur } : {}),
+        ...(Number.isFinite(Number(tx.exchangeRateToEur)) ? { exchangeRateToEur: Number(tx.exchangeRateToEur) } : {}), memo: tx.memo || '' };
     });
     if (splits.some(s => !s.accountId || s.accountId === tx.bankAccountId || !Number.isFinite(s.value) || s.value === 0)) { showNotice('Completa le righe', 'Per ogni riga seleziona una categoria dall’elenco e inserisci un importo diverso da zero.'); return; }
     const sum = splits.reduce((total, s) => total + s.value, 0);
