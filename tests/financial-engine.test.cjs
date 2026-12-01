@@ -118,3 +118,38 @@ test('preserves imported ISO currency metadata on balance-bearing accounts', () 
   assert.equal(state.transactions[0].currency,'CHF');
   assert.equal(engine.transactionAmountInEur(state.transactions[0]),null);
 });
+
+test('creates a linked cross-currency transfer with immutable historical EUR values and fee', () => {
+  const [out, incoming] = engine.createTransferPair({ id:'fx-1', date:'2026-12-01',
+    sourceAccount:{id:'bank-eur',type:'BANK',currency:'EUR'},
+    targetAccount:{id:'bank-usd',type:'BANK',currency:'USD'},
+    sourceAmount:100, targetAmount:108, targetExchangeRateToEur:0.925,
+    fee:1.5, feeAccountId:'bank-fees' });
+  assert.equal(out.amount,-101.5);
+  assert.equal(out.amountEur,-101.5);
+  assert.equal(incoming.amount,108);
+  assert.equal(incoming.amountEur,99.9);
+  assert.equal(out.transferId,incoming.transferId);
+  assert.equal(out.fee.valueEur,1.5);
+  assert.equal(incoming.exchangeRateToEur,0.925);
+});
+
+test('rejects cross-currency transfer without historical exchange rate', () => {
+  assert.throws(() => engine.createTransferPair({id:'fx-2',
+    sourceAccount:{id:'a',currency:'EUR'}, targetAccount:{id:'b',currency:'CHF'},
+    sourceAmount:100,targetAmount:95}), /cambi storici/);
+});
+
+test('summarizes liquid-account postings separately by native currency', () => {
+  const balances=engine.summarizeBalancesByCurrency([
+    {id:'eur',type:'BANK',currency:'EUR'},{id:'usd',type:'BANK',currency:'USD'},
+    {id:'food',type:'EXPENSE'}
+  ],[
+    {status:'confirmed',bankAccountId:'eur',amount:-20},
+    {status:'confirmed',bankAccountId:'usd',amount:-10,currency:'USD'},
+    {status:'pending',bankAccountId:'eur',amount:500}
+  ]);
+  assert.equal(balances.EUR.eur,-20);
+  assert.equal(balances.USD.usd,-10);
+  assert.equal(Object.hasOwn(balances.EUR,'food'),false);
+});
