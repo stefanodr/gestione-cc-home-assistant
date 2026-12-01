@@ -189,7 +189,7 @@
     if (!Number.isFinite(value)) return null;
     const code = normalizeCurrency(currency);
     if (code === 'EUR') return roundCurrency(value, 'EUR');
-    if (Number.isFinite(Number(amountEur))) return roundCurrency(Number(amountEur), 'EUR');
+    if (amountEur !== null && amountEur !== undefined && Number.isFinite(Number(amountEur))) return roundCurrency(Number(amountEur), 'EUR');
     const rate = Number(exchangeRateToEur);
     if (!Number.isFinite(rate) || rate <= 0) return null;
     return roundCurrency(value * rate, 'EUR');
@@ -251,6 +251,8 @@
   }
 
   root.GestioneFinancialEngine = Object.freeze({ classifyHierarchy, consolidateBalances, inferFrequency,
-    detectRecurrences, buildBudgetSnapshot, isDuplicateOccurrence, buildLiquidityForecast, normalizeDescription: norm });
+    detectRecurrences, buildBudgetSnapshot, isDuplicateOccurrence, buildLiquidityForecast, normalizeDescription: norm,
+    normalizeCurrency, currencyMinorUnits, roundCurrency, amountInEur, transactionAmountInEur,
+    splitAmountInEur, normalizeCurrencyMetadata });
   if (typeof module !== 'undefined' && module.exports) module.exports = root.GestioneFinancialEngine;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
