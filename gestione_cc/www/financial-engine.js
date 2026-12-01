@@ -232,7 +232,7 @@
       const bank = byId.get(String(transaction.bankAccountId));
       const currency = normalizeCurrency(transaction.currency || bank?.currency || 'EUR');
       if (transaction.currency !== currency) { transaction.currency = currency; changed = true; }
-      if (currency === 'EUR' && !Number.isFinite(Number(transaction.amountEur))) {
+      if (currency === 'EUR' && (transaction.amountEur === null || transaction.amountEur === undefined || !Number.isFinite(Number(transaction.amountEur)))) {
         transaction.amountEur = roundCurrency(transaction.amount, 'EUR'); changed = true;
       }
       if (currency === 'EUR' && transaction.exchangeRateToEur !== 1) {
@@ -241,7 +241,7 @@
       for (const split of transaction.counterpartSplits || []) {
         const splitCurrency = normalizeCurrency(split.currency || currency);
         if (split.currency !== splitCurrency) { split.currency = splitCurrency; changed = true; }
-        if (splitCurrency === 'EUR' && !Number.isFinite(Number(split.valueEur))) {
+        if (splitCurrency === 'EUR' && (split.valueEur === null || split.valueEur === undefined || !Number.isFinite(Number(split.valueEur)))) {
           split.valueEur = roundCurrency(split.value, 'EUR'); changed = true;
         }
         if (splitCurrency === 'EUR' && split.exchangeRateToEur !== 1) {
