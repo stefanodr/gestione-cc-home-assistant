@@ -3869,38 +3869,39 @@
       for (const bankSplit of bankSplits) {
         const bankAccount = accountsById.get(bankSplit.accountId);
         const bankCurrency = String(bankAccount?.currency || transactionCurrency || 'EUR').toUpperCase();
-        const bankAmount = Number.isFinite(bankSplit.quantity) ? bankSplit.quantity : bankSplit.value;
-        const bankUnitsPerTransactionUnit = bankSplit.value !== 0 ? bankAmount / bankSplit.value : NaN;
-        let exchangeRateToEur = bankCurrency === 'EUR' ? 1 : null;
-        if (bankCurrency !== 'EUR' && transactionCurrency === 'EUR' && Number.isFinite(bankUnitsPerTransactionUnit) && bankUnitsPerTransactionUnit !== 0) {
-          exchangeRateToEur = 1 / bankUnitsPerTransactionUnit;
-        } else if (bankCurrency !== 'EUR' && transactionCurrency !== 'EUR' && Number.isFinite(bankUnitsPerTransactionUnit) && bankUnitsPerTransactionUnit !== 0) {
-          const euroSplit = splits.find(split => accountsById.get(split.accountId)?.currency === 'EUR' &&
-            Number.isFinite(split.quantity) && split.value !== 0);
+        let exchangeRateToEur = transactionCurrency === 'EUR' ? 1 : null;
+        if (transactionCurrency !== 'EUR') {
+          const euroSplit = bankCurrency === 'EUR' && Number.isFinite(bankSplit.quantity) && bankSplit.value !== 0
+            ? bankSplit
+            : splits.find(split => accountsById.get(split.accountId)?.currency === 'EUR' &&
+                Number.isFinite(split.quantity) && split.value !== 0);
           if (euroSplit) {
-            const euroUnitsPerTransactionUnit = euroSplit.quantity / euroSplit.value;
-            const candidateRate = euroUnitsPerTransactionUnit / bankUnitsPerTransactionUnit;
+            const candidateRate = Math.abs(euroSplit.quantity / euroSplit.value);
             if (Number.isFinite(candidateRate) && candidateRate > 0) exchangeRateToEur = candidateRate;
           }
         }
-        const amountEur = Number.isFinite(exchangeRateToEur) ? Math.round((bankAmount * exchangeRateToEur + Number.EPSILON) * 100) / 100 : undefined;
+        const amountEur = Number.isFinite(exchangeRateToEur)
+          ? Math.round((bankSplit.value * exchangeRateToEur + Number.EPSILON) * 100) / 100
+          : undefined;
         const counterpart = splits.filter(split => split !== bankSplit).map(split => {
           const account = accountsById.get(split.accountId);
-          const value = split.value * (Number.isFinite(bankUnitsPerTransactionUnit) ? bankUnitsPerTransactionUnit : 1);
           return {
-            accountId: split.accountId, value, memo: split.memo,
-            currency: bankCurrency,
-            ...(Number.isFinite(exchangeRateToEur) ? { valueEur: Math.round((value * exchangeRateToEur + Number.EPSILON) * 100) / 100, exchangeRateToEur } : {}),
+            accountId: split.accountId, value: split.value, memo: split.memo,
+            currency: transactionCurrency,
+            ...(Number.isFinite(exchangeRateToEur) ? { valueEur: Math.round((split.value * exchangeRateToEur + Number.EPSILON) * 100) / 100, exchangeRateToEur } : {}),
+            ...(Number.isFinite(split.quantity) ? { nativeValue: split.quantity } : {}),
+            nativeCurrency: account?.currency || null,
             gnucashValue: split.value,
-            ...(Number.isFinite(split.quantity) ? { gnucashQuantity: split.quantity } : {}),
-            gnucashAccountCurrency: account?.currency || null
+            ...(Number.isFinite(split.quantity) ? { gnucashQuantity: split.quantity } : {})
           };
         });
         const uniqueIds = [...new Set(counterpart.map(split => split.accountId))];
         const singleAccountId = uniqueIds.length === 1 ? uniqueIds[0] : null;
         const tx = {
-          id: uid('g'), date, amount: bankAmount, currency: bankCurrency,
+          id: uid('g'), date, amount: bankSplit.value, currency: transactionCurrency,
           ...(amountEur !== undefined ? { amountEur, exchangeRateToEur } : {}),
+          ...(Number.isFinite(bankSplit.quantity) ? { nativeAmount: bankSplit.quantity } : {}),
+          nativeCurrency: bankCurrency, bankCurrency,
           gnucashTransactionCurrency: transactionCurrency,
           gnucashTransactionCurrencySpace: transactionCurrencySpace,
           gnucashBankSplitValue: bankSplit.value,
@@ -3915,8 +3916,7 @@
           addTrainingRule(rules, 'memo', bankSplit.memo, singleAccountId);
         }
       }
-    }
-    const ruleMap = new Map();
+        const ruleMap = new Map();
     for (const rule of rules) {
       const key = `${rule.field}\u0000${rule.token}\u0000${rule.accountId}`;
       const existing = ruleMap.get(key);
