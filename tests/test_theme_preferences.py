@@ -25,8 +25,8 @@ class ThemePreferenceTest(unittest.TestCase):
         mobile = (WWW / "mobile.html").read_text(encoding="utf-8")
         for html in (desktop, mobile):
             self.assertIn('id="themeToggle"', html)
-            self.assertIn('theme.css?v=2.1.43', html)
-            self.assertIn('theme.js?v=2.1.43', html)
+            self.assertIn('theme.css?v=2.1.44', html)
+            self.assertIn('theme.js?v=2.1.44', html)
 
     def test_theme_layer_keeps_light_as_default_and_defines_dark_palette(self):
         css = (WWW / "theme.css").read_text(encoding="utf-8")
@@ -45,13 +45,25 @@ class ThemePreferenceTest(unittest.TestCase):
     def test_liquid_account_currency_drives_new_manual_movements(self):
         app = (WWW / "app.js").read_text(encoding="utf-8")
         html = (WWW / "index.html").read_text(encoding="utf-8")
-        self.assertIn("data-account-currency", app)
-        self.assertIn("isLiquidAccount(a)", app)
+        self.assertNotIn("data-account-currency", app)
+        self.assertIn("account-currency-static", app)
         self.assertIn("accountById(tx?.bankAccountId)?.currency", app)
         self.assertIn("const currency = normalizeCurrencyCode(bankAccount?.currency || 'EUR')", app)
         self.assertIn('id="accountKindInput"', html)
-        self.assertIn('Valuta conto liquido', html)
-        self.assertNotIn("Valuta bloccata", app)
+        self.assertIn('id="accountCurrencyInput"', html)
+        self.assertIn('Valuta conto', html)
+        self.assertNotIn('Valuta conto liquido', html)
+        self.assertNotIn("data-account-currency", app)
+        self.assertIn("def state_transition_error(old_state, new_state):", SERVER)
+        self.assertIn("if old_currency != new_currency:", SERVER)
+        self.assertIn("transaction_links_account(previous_tx, account_id)", SERVER)
+
+
+    def test_existing_account_currency_is_immutable_and_linked_account_cannot_be_deleted(self):
+        self.assertIn("def state_transition_error(old_state, new_state):", SERVER)
+        self.assertIn("if old_currency != new_currency:", SERVER)
+        self.assertIn("Impossibile eliminare il conto: contiene movimenti registrati.", SERVER)
+        self.assertIn("state_transition_error(old_state, state)", SERVER)
 
     def test_theme_controller_persists_to_server_and_uses_csrf(self):
         js = (WWW / "theme.js").read_text(encoding="utf-8")

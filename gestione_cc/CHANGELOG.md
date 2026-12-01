@@ -1,3 +1,7 @@
+## 2.1.44
+- IT: Completate le diciture «Tema scuro» e «Tema chiaro» e uniformate le superfici residue del tema scuro, inclusi la barra delle azioni multiple dei Movimenti e il pannello Spazio allegati dell'Archivio documenti. Nel Piano dei conti la colonna è ora «Valuta conto»: la valuta viene scelta alla creazione e non è più modificabile. L'eliminazione di un conto con movimenti è bloccata anche dal server; i movimenti devono essere riassegnati senza cancellarli. Se la valuta è errata, è possibile eliminare e ricreare il conto soltanto quando non ha movimenti.
+- EN: Clarified the “Dark theme” and “Light theme” labels and completed the remaining dark-theme surfaces, including the Transactions bulk-actions toolbar and the Document archive storage panel. The Chart of accounts column is now “Account currency”: currency is selected at account creation and can no longer be changed. Deleting an account with transactions is also blocked by the server; transactions must be reassigned without deleting them. If the currency is incorrect, the account can only be deleted and recreated when it has no transactions.
+
 ## 2.1.42
 - Added a shared server-persisted light/dark appearance preference for desktop and smartphone interfaces.
 - Added foundational currency metadata and historical EUR-conversion helpers; GnuCash import now preserves account commodities, transaction currency, split values/quantities and available native amounts. Full multi-currency entry, reports and transfer workflow are still in development.

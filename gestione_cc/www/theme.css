@@ -203,3 +203,23 @@ html[data-theme="dark"] .mobile-app .comparison-row span,
 html[data-theme="dark"] .mobile-app .account-row span{color:#a5b8b2!important}
 html[data-theme="dark"] .mobile-app .balance-card{background:linear-gradient(135deg,#102b26,#1b5545)!important}
 @media(max-width:620px){.top-actions .theme-toggle{min-width:0!important;height:32px!important;padding:0 7px!important}.top-actions .theme-toggle-label{font-size:11px}}
+
+/* Dark theme: close remaining light desktop surfaces in Transactions and Document archive. */
+html[data-theme="dark"] .transaction-bulk-toolbar,
+html[data-theme="dark"] .bulk-selection-info,
+html[data-theme="dark"] .bulk-selection-actions,
+html[data-theme="dark"] .document-storage-card,
+html[data-theme="dark"] .document-storage-heading,
+html[data-theme="dark"] .document-storage-legend,
+html[data-theme="dark"] .document-storage-empty {
+  background-color:#1b2927!important;
+  color:#e4eeeb!important;
+  border-color:#344541!important;
+}
+html[data-theme="dark"] .transaction-bulk-toolbar { border-bottom:1px solid #344541!important; }
+html[data-theme="dark"] .bulk-selection-info span,
+html[data-theme="dark"] .document-storage-card small,
+html[data-theme="dark"] .document-storage-legend span { color:#a5b8b2!important; }
+html[data-theme="dark"] .document-storage-card { box-shadow:none!important; }
+html[data-theme="dark"] .document-storage-card input,
+html[data-theme="dark"] .document-storage-card select { background:#111d1b!important;color:#e4eeeb!important;border-color:#435751!important; }
