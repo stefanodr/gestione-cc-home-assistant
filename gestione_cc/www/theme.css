@@ -164,3 +164,42 @@ html[data-theme="dark"] [style*="background:white"],html[data-theme="dark"] [sty
 .account-modal-card{max-height:calc(100vh - 32px);overflow:auto;text-align:left}
 .account-modal-card>.modal-symbol,.account-modal-card>h2,.account-modal-card>p{text-align:center}
 @media(max-width:620px){.top-actions .theme-toggle{min-width:0;height:32px;padding:0 7px}.top-actions .theme-toggle-label{font-size:11px}}
+
+
+/* Final labelled theme switch dimensions and separate mobile app dark surfaces. */
+.theme-toggle{width:auto!important;min-width:104px!important;height:36px!important;flex:0 0 auto!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;padding:0 11px!important;border-radius:999px!important;white-space:nowrap!important;font-size:12px!important;font-weight:700!important}
+.theme-toggle-icon{font-size:16px;line-height:1}.theme-toggle-label{font-size:12px}
+html[data-theme="dark"] .theme-toggle{background:#23332f!important;color:#e4eeeb!important;border-color:#435751!important}
+html[data-theme="dark"] .mobile-app{background:#111b1a!important;color:#e4eeeb!important}
+html[data-theme="dark"] .mobile-app .topbar,
+html[data-theme="dark"] .mobile-app .panel,
+html[data-theme="dark"] .mobile-app .metric,
+html[data-theme="dark"] .mobile-app .error-card{background:#1b2927!important;color:#e4eeeb!important;border-color:#344541!important}
+html[data-theme="dark"] .mobile-app .period-tabs{background:#172622!important}
+html[data-theme="dark"] .mobile-app .period-tab{color:#a5b8b2!important}
+html[data-theme="dark"] .mobile-app .period-tab.active{background:#2b403a!important;color:#e4eeeb!important}
+html[data-theme="dark"] .mobile-app .bottom-nav{background:rgba(17,29,27,.96)!important;border-color:#344541!important}
+html[data-theme="dark"] .mobile-app .bottom-item{color:#9aaca6!important}
+html[data-theme="dark"] .mobile-app .bottom-item.active{color:#69c7aa!important}
+html[data-theme="dark"] .mobile-app .transaction-row,
+html[data-theme="dark"] .mobile-app .comparison-row,
+html[data-theme="dark"] .mobile-app .account-row{border-color:#344541!important}
+html[data-theme="dark"] .mobile-app .flow-track,
+html[data-theme="dark"] .mobile-app .category-track,
+html[data-theme="dark"] .mobile-app .trend-track,
+html[data-theme="dark"] .mobile-app .net-track{background:#344541!important}
+html[data-theme="dark"] .mobile-app .donut-hole{background:#1b2927!important;color:#e4eeeb!important}
+html[data-theme="dark"] .mobile-app .mobile-language-toggle{background:#1b2927!important;border-color:#435751!important}
+html[data-theme="dark"] .mobile-app .mobile-language-toggle button{color:#d5e5df!important}
+html[data-theme="dark"] .mobile-app .mobile-language-toggle button[aria-pressed="true"]{background:#27665f!important;color:#fff!important}
+html[data-theme="dark"] .mobile-app .mobile-language-label,
+html[data-theme="dark"] .mobile-app .brand small,
+html[data-theme="dark"] .mobile-app .eyebrow,
+html[data-theme="dark"] .mobile-app .tx-meta,
+html[data-theme="dark"] .mobile-app .metric>span,
+html[data-theme="dark"] .mobile-app .metric small,
+html[data-theme="dark"] .mobile-app .filter-row,
+html[data-theme="dark"] .mobile-app .comparison-row span,
+html[data-theme="dark"] .mobile-app .account-row span{color:#a5b8b2!important}
+html[data-theme="dark"] .mobile-app .balance-card{background:linear-gradient(135deg,#102b26,#1b5545)!important}
+@media(max-width:620px){.top-actions .theme-toggle{min-width:0!important;height:32px!important;padding:0 7px!important}.top-actions .theme-toggle-label{font-size:11px}}
