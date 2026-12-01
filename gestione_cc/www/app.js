@@ -2058,11 +2058,16 @@
   }
   function renderCategoryBars(transactions) {
     const totals = new Map();
-    for (const tx of transactions) {
-      const account = accountById(tx.counterpartAccountId);
-      if (account?.type !== 'EXPENSE') continue;
+    const add = (accountId, amount) => {
+      const account = accountById(accountId);
+      if (account?.type !== 'EXPENSE' || amount === null) return;
       const label = account.name;
-      totals.set(label, (totals.get(label) || 0) + Math.abs(tx.amount));
+      totals.set(label, (totals.get(label) || 0) + Math.abs(amount));
+    };
+    for (const tx of transactions) {
+      if (tx.counterpartSplits?.length) {
+        for (const split of tx.counterpartSplits) add(split.accountId, splitAmountInEur(split, tx));
+      } else add(tx.counterpartAccountId, transactionAmountInEur(tx));
     }
     const rows = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
     const max = Math.max(1, ...rows.map(r => r[1]));
@@ -2940,7 +2945,7 @@
     const deviations = reportDeviationRows(comparisons);
     const averageDeviations = deviations.filter(row => row.delta >= 0.01).sort((a, b) => b.delta - a.delta);
     $('#reportTopExpenses').innerHTML = averageDeviations.length ? averageDeviations.slice(0, 5).map((row, i) => `<div class="report-top-expense"><span class="report-rank">${i + 1}</span><span class="report-expense-name">${safeText(row.name)}</span><strong class="${row.delta < 0 ? 'amount-out' : 'amount-in'}">${row.delta > 0 ? '+' : '−'}${euro.format(Math.abs(row.delta))} (${row.percent === null ? 'n.d.' : `${row.percent > 0 ? '+' : ''}${row.percent.toFixed(0)}%`})</strong></div>`).join('') : (appLanguage === 'en' ? '<div class="empty-inline">There are not enough classified expenses to calculate a deviation from the average.</div>' : '<div class="empty-inline">Non ci sono spese classificate sufficienti per calcolare uno scostamento dalla media.</div>');
-    const unclassifiedTotal = comparisons[0].tx.filter(reportExpenseIsUnclassified).reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+    const unclassifiedTotal = comparisons[0].tx.filter(reportExpenseIsUnclassified).reduce((sum, tx) => sum + reportExpenseAmount(tx), 0);
     const largest = averageDeviations[0];
     const deviationNote = appLanguage === 'en'
       ? (largest ? `${largest.name} is ${largest.delta >= 0 ? 'above' : 'below'} the average for other periods in the same year by ${euro.format(Math.abs(largest.delta))}${largest.percent === null ? '' : ` (${Math.abs(largest.percent).toFixed(0)}%)`}.` : 'No expenses exceed the average of the other available periods in the same year.')
