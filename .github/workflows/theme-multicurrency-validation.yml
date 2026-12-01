@@ -28,6 +28,7 @@ jobs:
           python -m py_compile gestione_cc/server.py
           node --check gestione_cc/www/app.js
           node --check gestione_cc/www/mobile.js
+          node --check gestione_cc/www/theme.js
           node --check gestione_cc/www/financial-engine.js
       - name: Test mobile read-only security
         run: python -m unittest discover -s tests -p 'test_mobile_readonly.py' -v
