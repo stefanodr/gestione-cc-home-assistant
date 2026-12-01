@@ -95,7 +95,7 @@ test('converts split amounts using their own historical currency metadata', () =
   const tx={currency:'USD',exchangeRateToEur:0.91};
   assert.equal(engine.splitAmountInEur({value:-20},tx),-18.2);
   assert.equal(engine.splitAmountInEur({value:-20,currency:'CHF',valueEur:-21.4},tx),-21.4);
-  assert.equal(engine.splitAmountInEur({value:-20,currency:'CHF'},tx),-18.2);
+  assert.equal(engine.splitAmountInEur({value:-20,currency:'CHF'},tx),null);
 });
 
 test('migrates legacy account and transaction currency metadata additively to EUR', () => {
