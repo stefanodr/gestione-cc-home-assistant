@@ -112,3 +112,18 @@ html[data-theme="dark"] .account-movement-filter-banner { background:#20352f!imp
 html[data-theme="dark"] .account-movement-count:hover { background:#263c36!important; }
 html[data-theme="dark"] .forecast-compute-note { background:#20352f!important;color:#b9cbc5!important; }
 html[data-theme="dark"] .modal-card .button-quiet { background:#23332f!important;color:#d5e5df!important; }
+
+@media print {
+  html[data-theme="dark"] body,
+  html[data-theme="dark"] .main-area,
+  html[data-theme="dark"] .panel,
+  html[data-theme="dark"] .metric,
+  html[data-theme="dark"] .setting-card,
+  html[data-theme="dark"] .table-panel,
+  html[data-theme="dark"] .modal-card { background:#fff!important;color:#000!important;box-shadow:none!important; }
+  html[data-theme="dark"] * { color:#000!important;border-color:#ccc!important;box-shadow:none!important;text-shadow:none!important; }
+  html[data-theme="dark"] .sidebar,
+  html[data-theme="dark"] .topbar,
+  html[data-theme="dark"] .theme-toggle,
+  html[data-theme="dark"] .bottom-nav { display:none!important; }
+}
