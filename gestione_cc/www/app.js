@@ -1553,7 +1553,8 @@
     const openingTransactions=state.transactions.filter(tx=>String(tx.date||'')<=cutoff&&tx.status!=='duplicate'&&(allLiquidSelected||ids.has(tx.bankAccountId)));
     const openingBalance=Math.round((openingBase+openingTransactions.reduce((sum,tx)=>{const value=transactionAmountInEur(tx);return sum+(value===null?0:value);},0)+Number.EPSILON)*100)/100;
     const openingBalanceUnknown=accounts
-      .filter(account=>account.id!==state.bankAccountId&&account.openingBalance==null)
+      .filter(account=>(account.id!==state.bankAccountId&&account.openingBalance==null)||
+        (account.id===state.bankAccountId&&mainAccountCurrency!=='EUR'&&Number(state.openingBalance||0)!==0))
       .map(account=>account.path||account.name||account.id);
     const categories=state.accounts.filter(a=>a.hierarchyType!=='Mastro'&&
       (['INCOME','EXPENSE'].includes(a.type)||(a.classification==='Patrimoniale'&&a.includeInBudget===true&&!isLiquidAccount(a))));
