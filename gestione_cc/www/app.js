@@ -7,7 +7,31 @@
   let appLanguage = window.getAppLanguage?.() === 'en' ? 'en' : 'it';
   const appLocale = () => appLanguage === 'en' ? 'en-GB' : 'it-IT';
   let euro, shortEuro, reportNumber, reportShortNumber, amountInputFormat;
+  const currencyFormatterCache = new Map();
+  function normalizeCurrencyCode(value) {
+    return window.GestioneFinancialEngine?.normalizeCurrency(value) || (/^[A-Z]{3}$/.test(String(value || '').toUpperCase()) ? String(value).toUpperCase() : 'EUR');
+  }
+  function currencyFormatter(currency = 'EUR') {
+    const code = normalizeCurrencyCode(currency), locale = appLocale(), key = locale + ':' + code;
+    if (!currencyFormatterCache.has(key)) {
+      try { currencyFormatterCache.set(key, new Intl.NumberFormat(locale, { style: 'currency', currency: code, maximumFractionDigits: 2, useGrouping: true })); }
+      catch (_) { currencyFormatterCache.set(key, euro); }
+    }
+    return currencyFormatterCache.get(key);
+  }
+  function transactionCurrencyCode(tx) {
+    return normalizeCurrencyCode(tx?.currency || accountById(tx?.bankAccountId)?.currency || 'EUR');
+  }
+  function transactionAmountInEur(tx) {
+    const value = window.GestioneFinancialEngine?.transactionAmountInEur(tx || {});
+    return Number.isFinite(value) ? value : null;
+  }
+  function splitAmountInEur(split, tx) {
+    const value = window.GestioneFinancialEngine?.splitAmountInEur(split || {}, tx || {});
+    return Number.isFinite(value) ? value : null;
+  }
   function refreshLocaleFormatters() {
+    currencyFormatterCache.clear();
     const locale = appLocale();
     euro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 2, useGrouping: true });
     shortEuro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: true });
@@ -1201,8 +1225,11 @@
     for (const tx of state.transactions) {
       if (tx.status !== 'confirmed' || String(tx.date || '').slice(0, 7) !== month) continue;
       const splits = Array.isArray(tx.counterpartSplits) && tx.counterpartSplits.length ? tx.counterpartSplits : null;
-      if (splits) for (const split of splits) { if (split.accountId === accountId) total += Math.abs(Number(split.value) || 0); }
-      else if (tx.counterpartAccountId === accountId) total += Math.abs(Number(tx.amount) || 0);
+      if (splits) for (const split of splits) {
+        if (split.accountId === accountId) { const valueEur = splitAmountInEur(split, tx); if (valueEur !== null) total += Math.abs(valueEur); }
+      } else if (tx.counterpartAccountId === accountId) {
+        const valueEur = transactionAmountInEur(tx); if (valueEur !== null) total += Math.abs(valueEur);
+      }
     }
     return Math.round((total + Number.EPSILON) * 100) / 100;
   }
@@ -1834,22 +1861,26 @@
       (account.classification === 'Patrimoniale' && (account.includeInBudget === true || isMortgageAccount(account)))));
   }
   function cashFlowTotals(transactions) {
-    let income = 0, expense = 0, transfers = 0;
+    let income = 0, expense = 0, transfers = 0, unconvertedCount = 0;
     for (const tx of transactions) {
-      if (tx.amount > 0) income += tx.amount;
-      else expense += Math.abs(tx.amount);
+      const amountEur = transactionAmountInEur(tx);
+      if (amountEur === null) { unconvertedCount++; continue; }
+      if (amountEur > 0) income += amountEur;
+      else expense += Math.abs(amountEur);
       if (Array.isArray(tx.counterpartSplits) && tx.counterpartSplits.length) {
-        const transferParts = tx.counterpartSplits.filter(split => {
+        for (const split of tx.counterpartSplits) {
           const account = accountById(split.accountId);
-          return account?.classification === 'Patrimoniale' && !isMortgageAccount(account);
-        });
-        transfers += transferParts.reduce((sum, split) => sum + Math.abs(split.value), 0);
+          if (account?.classification !== 'Patrimoniale' || isMortgageAccount(account)) continue;
+          const splitEur = splitAmountInEur(split, tx);
+          if (splitEur !== null) transfers += Math.abs(splitEur);
+          else unconvertedCount++;
+        }
       } else {
         const account = accountById(tx.counterpartAccountId);
-        if (account?.classification === 'Patrimoniale' && !isMortgageAccount(account)) transfers += Math.abs(tx.amount);
+        if (account?.classification === 'Patrimoniale' && !isMortgageAccount(account)) transfers += Math.abs(amountEur);
       }
     }
-    return { income, expense, net: income - expense, transfers };
+    return { income, expense, net: income - expense, transfers, unconvertedCount };
   }
   function monthSelection() { return $('#monthPicker').value || localDateKey(new Date()).slice(0, 7); }
   function monthComparisons(monthKey) {
@@ -1924,9 +1955,17 @@
     const accountFilter = (isPhone ? $('#mobileAccountPicker')?.value : null) || state.reportAccountId || state.bankAccountId || 'all';
     const transactions = state.transactions.filter(tx => tx.date <= cutoff && tx.status !== 'duplicate' &&
       (accountFilter === 'all' || String(tx.bankAccountId || '') === String(accountFilter)));
+    const allAccounts = accountFilter === 'all';
+    const selectedAccount = allAccounts ? null : accountById(accountFilter);
+    const currency = allAccounts ? 'EUR' : normalizeCurrencyCode(selectedAccount?.currency || 'EUR');
     const openingBase = accountFilter === 'all' || String(accountFilter) === String(state.bankAccountId || '')
       ? Number(state.openingBalance || 0) : 0;
-    return { balance: openingBase + transactions.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0), transactions, cutoff, monthKey };
+    const movementBalance = transactions.reduce((sum, tx) => {
+      if (!allAccounts) return sum + (Number(tx.amount) || 0);
+      const valueEur = transactionAmountInEur(tx);
+      return valueEur === null ? sum : sum + valueEur;
+    }, 0);
+    return { balance: openingBase + movementBalance, transactions, cutoff, monthKey, currency };
   }
 
   function renderAll() {
@@ -1958,7 +1997,7 @@
     $('#netMetric').textContent = euro.format(current.net);
     $('#netMetric').className = current.net >= 0 ? 'amount-in' : 'amount-out';
     const balance = currentAccountBalance(monthSelection());
-    $('#balanceMetric').textContent = euro.format(balance.balance);
+    $('#balanceMetric').textContent = currencyFormatter(balance.currency).format(balance.balance);
     $('#balanceMetric').className = balance.balance >= 0 ? 'amount-in' : 'amount-out';
     const latestBalanceDate = balance.transactions.map(tx => parseDate(tx.date)).filter(Boolean).sort().at(-1);
     $('#balanceFootnote').textContent = `periodo ${monthName(balance.monthKey)} · saldo al ${formatDate(balance.cutoff)}${latestBalanceDate ? ` · ultimo movimento ${formatDate(latestBalanceDate)}` : ' · nessun movimento importato'}`;
@@ -2698,17 +2737,19 @@
       const visited = new Set();
       while (account && !visited.has(String(account.id))) {
         visited.add(String(account.id));
-        if (isReportExpenseAccount(account)) {
-          totals.set(account.id, (totals.get(account.id) || 0) + amount);
-        }
+        if (isReportExpenseAccount(account)) totals.set(account.id, (totals.get(account.id) || 0) + amount);
         account = account.parentId ? accountById(account.parentId) : null;
       }
     };
     for (const tx of transactions) {
       if (tx.counterpartSplits?.length) {
-        for (const split of tx.counterpartSplits) addExpenseWithAncestors(split.accountId, split.value);
+        for (const split of tx.counterpartSplits) {
+          const valueEur = splitAmountInEur(split, tx);
+          if (valueEur !== null) addExpenseWithAncestors(split.accountId, valueEur);
+        }
       } else {
-        addExpenseWithAncestors(tx.counterpartAccountId, tx.amount);
+        const valueEur = transactionAmountInEur(tx);
+        if (valueEur !== null) addExpenseWithAncestors(tx.counterpartAccountId, valueEur);
       }
     }
     return totals;
@@ -2718,12 +2759,12 @@
     for (const tx of transactions) {
       if (tx.counterpartSplits?.length) {
         for (const split of tx.counterpartSplits) {
-          const account = accountById(split.accountId);
-          if (account?.type === 'INCOME') totals.set(account.id, (totals.get(account.id) || 0) + Math.abs(Number(split.value) || 0));
+          const account = accountById(split.accountId), valueEur = splitAmountInEur(split, tx);
+          if (account?.type === 'INCOME' && valueEur !== null) totals.set(account.id, (totals.get(account.id) || 0) + Math.abs(valueEur));
         }
       } else {
-        const account = accountById(tx.counterpartAccountId);
-        if (account?.type === 'INCOME') totals.set(account.id, (totals.get(account.id) || 0) + Math.abs(tx.amount));
+        const account = accountById(tx.counterpartAccountId), valueEur = transactionAmountInEur(tx);
+        if (account?.type === 'INCOME' && valueEur !== null) totals.set(account.id, (totals.get(account.id) || 0) + Math.abs(valueEur));
       }
     }
     return totals;
