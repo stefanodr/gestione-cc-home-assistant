@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '2.1.41';
+  const APP_VERSION = '2.1.42';
   const GNUCASH_ACCOUNT_TYPES = Object.freeze(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','INCOME','EXPENSE','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
   const isGnuCashAccountType = type => GNUCASH_ACCOUNT_TYPES.includes(String(type || '').toUpperCase());
   let appLanguage = window.getAppLanguage?.() === 'en' ? 'en' : 'it';
@@ -481,7 +481,7 @@
       showNotice('Google Drive scollegato', 'I file di backup già presenti nel tuo Drive sono rimasti intatti.');
     });
   }
-  async function initialize() {
+  window.addEventListener('app-theme-change', () => {\n    requestAnimationFrame(() => { if ($('#view-overview')?.classList.contains('active')) { renderOverview(); drawFlowChart(); } });\n  });\n\n  async function initialize() {
     const retryButton = $('#retryAppLoading');
     setAppProgress(8, 'Connessione al database');
     await paintAppProgress();
