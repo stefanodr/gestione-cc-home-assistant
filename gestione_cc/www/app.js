@@ -971,8 +971,9 @@
     if (state.savedFilters.some(f => f.id === current)) picker.value = current;
   }
   function searchAccountAllocation(tx, accountId) {
-    if (accountId === 'all') return { matches: true, amount: Number(tx.amount) || 0, labels: [] };
-    if (tx.bankAccountId === accountId) return { matches: true, amount: Number(tx.amount) || 0, labels: [] };
+    const transactionEur = transactionAmountInEur(tx);
+    if (accountId === 'all') return { matches: true, amount: transactionEur ?? 0, labels: [] };
+    if (tx.bankAccountId === accountId) return { matches: true, amount: transactionEur ?? 0, labels: [] };
     const splits = Array.isArray(tx.counterpartSplits) ? tx.counterpartSplits : [];
     if (splits.length) {
       const isWithinSelectedAccount = splitAccountId => {
@@ -988,10 +989,12 @@
       if (!matched.length) return { matches: false, amount: 0, labels: [] };
       // Nel riparto il valore è opposto al movimento bancario: lo invertiamo
       // per mostrare l'importo e il segno dal punto di vista dell'entrata/uscita.
-      return { matches: true, amount: -matched.reduce((sum, split) => sum + (Number(split.value) || 0), 0),
+      const converted = matched.map(split => splitAmountInEur(split, tx));
+      if (converted.some(value => value === null)) return { matches: true, amount: 0, labels: matched.map(split => accountLabel(split.accountId)), unconverted: true };
+      return { matches: true, amount: -converted.reduce((sum, value) => sum + value, 0),
         labels: matched.map(split => accountLabel(split.accountId)) };
     }
-    if (tx.counterpartAccountId === accountId) return { matches: true, amount: Number(tx.amount) || 0, labels: [] };
+    if (tx.counterpartAccountId === accountId) return { matches: true, amount: transactionEur ?? 0, labels: [] };
     return { matches: false, amount: 0, labels: [] };
   }
   function runAdvancedSearch() {
@@ -1215,8 +1218,8 @@
       if(tx.status!=='confirmed'||String(tx.date||'').slice(0,7)!==month)continue;
       const splits=Array.isArray(tx.counterpartSplits)&&tx.counterpartSplits.length?tx.counterpartSplits:null;
       if(splits){
-        for(const split of splits)addExpense(split.accountId,Math.abs(Number(split.value)||0));
-      } else addExpense(tx.counterpartAccountId,Math.abs(Number(tx.amount)||0));
+        for(const split of splits){const value=splitAmountInEur(split,tx);if(value!==null)addExpense(split.accountId,Math.abs(value));}
+      } else {const value=transactionAmountInEur(tx);if(value!==null)addExpense(tx.counterpartAccountId,Math.abs(value));}
     }
     return totals;
   }
@@ -1421,9 +1424,11 @@
     const target=normalize(rule.description);
     const tolerance=Math.max(1,Math.abs(Number(rule.amount)||0)*0.05);
     const splits=Array.isArray(tx.counterpartSplits)?tx.counterpartSplits:[];
-    const relevantAmount=rule.categoryId&&splits.length
-      ? splits.filter(split=>split.accountId===rule.categoryId).reduce((sum,split)=>sum+Math.abs(Number(split.value)||0),0)
-      : Math.abs(Number(tx.amount)||0);
+    const relevantValues=rule.categoryId&&splits.length
+      ? splits.filter(split=>split.accountId===rule.categoryId).map(split=>splitAmountInEur(split,tx))
+      : [transactionAmountInEur(tx)];
+    if(!relevantValues.length||relevantValues.some(value=>value===null))return false;
+    const relevantAmount=relevantValues.reduce((sum,value)=>sum+Math.abs(value),0);
     return tx.status==='confirmed' && tx.bankAccountId===(rule.bankAccountId||rule.accountId) &&
       Math.abs(relevantAmount-Math.abs(Number(rule.amount)||0))<=tolerance &&
       Boolean(target) && normalize(transactionDescription(tx)||transactionCausale(tx))===target;
@@ -1461,19 +1466,21 @@
   }
   function forecastTransactionFlow(tx,selectedIds) {
     if(tx.status!=='confirmed'||tx.status==='duplicate')return 0;
+    const amountEur=transactionAmountInEur(tx);
+    if(amountEur===null)return 0;
     const bankSelected=selectedIds.has(tx.bankAccountId);
     const splits=Array.isArray(tx.counterpartSplits)&&tx.counterpartSplits.length?tx.counterpartSplits:null;
     if(splits){
       const selectedCounterparts=splits.filter(split=>selectedIds.has(split.accountId)&&isLiquidAccount(accountById(split.accountId)));
-      if(bankSelected)return (Number(tx.amount)||0)+selectedCounterparts.reduce((sum,split)=>sum+(Number(split.value)||0),0);
-      return selectedCounterparts.reduce((sum,split)=>sum+(Number(split.value)||0),0);
+      const counterpartEur=selectedCounterparts.reduce((sum,split)=>{const value=splitAmountInEur(split,tx);return sum+(value===null?0:value);},0);
+      if(bankSelected)return amountEur+counterpartEur;
+      return counterpartEur;
     }
     if(bankSelected){
       if(selectedIds.has(tx.counterpartAccountId)&&isLiquidAccount(accountById(tx.counterpartAccountId)))return 0;
-      return Number(tx.amount)||0;
+      return amountEur;
     }
-    // The selected account is the counterpart of a transaction booked on an excluded account.
-    if(selectedIds.has(tx.counterpartAccountId)&&isLiquidAccount(accountById(tx.counterpartAccountId)))return -(Number(tx.amount)||0);
+    if(selectedIds.has(tx.counterpartAccountId)&&isLiquidAccount(accountById(tx.counterpartAccountId)))return -amountEur;
     return 0;
   }
   function median(values) {
@@ -1496,7 +1503,8 @@
       const description=transactionDescription(tx)||transactionCausale(tx);if(!description)continue;
       const counterpart=tx.counterpartSplits?.length===1?tx.counterpartSplits[0].accountId:tx.counterpartAccountId;
       if(!counterpart)continue;
-      const key=[normalize(description),tx.bankAccountId||'',counterpart,Math.sign(Number(tx.amount)||0)].join('|');
+      const amountEur=transactionAmountInEur(tx);if(amountEur===null)continue;
+      const key=[normalize(description),tx.bankAccountId||'',counterpart,Math.sign(amountEur)].join('|');
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(tx);
     }
@@ -1513,12 +1521,14 @@
       // per frequenze più ravvicinate restano necessarie almeno tre occorrenze.
       if(candidate.frequency!=='yearly'&&sorted.length<3)continue;
       if(candidate.error > (candidate.frequency === 'yearly' && sorted.length === 2 ? 0.15 : 0.22))continue;
-      const amounts=sorted.map(tx=>Math.abs(Number(tx.amount)||0)).sort((a,b)=>a-b),am= Math.floor(amounts.length/2);
+      const amounts=sorted.map(tx=>transactionAmountInEur(tx)).filter(value=>value!==null).map(Math.abs).sort((a,b)=>a-b),am= Math.floor(amounts.length/2);
       const amountMagnitude=amounts.length%2?amounts[am]:(amounts[am-1]+amounts[am])/2;
       if(!amountMagnitude)continue;
       const amountDeviation=amounts.reduce((sum,value)=>sum+Math.abs(value-amountMagnitude),0)/amounts.length/amountMagnitude;
       if(amountDeviation>0.35)continue;
-      const amount=Math.sign(Number(sorted[sorted.length-1].amount)||1)*amountMagnitude;
+      const latestAmountEur=transactionAmountInEur(sorted[sorted.length-1]);
+      if(latestAmountEur===null)continue;
+      const amount=Math.sign(latestAmountEur||1)*amountMagnitude;
       const last=sorted[sorted.length-1].date,next=new Date(last+'T12:00:00');
       next.setDate(next.getDate()+Math.round(candidate.days));
       const description=transactionDescription(sorted[0])||transactionCausale(sorted[0]);
