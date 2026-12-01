@@ -1271,7 +1271,7 @@
       const variableHistory = sourceMonths.map(key => {
         const actual=budgetActualDirect(key,account.id);
         const realizedFixed=state.recurringRules.filter(rule=>rule.active&&rule.categoryId===account.id&&Number(rule.amount)<0)
-          .reduce((sum,rule)=>sum+state.transactions.filter(tx=>tx.status==='confirmed'&&String(tx.date||'').slice(0,7)===key&&String(tx.date||'')>=String(rule.historyStartDate||rule.startDate||'')&&transactionMatchesRecurringRule(tx,rule)).reduce((subtotal,tx)=>subtotal+Math.abs(Number(tx.amount)||0),0),0);
+          .reduce((sum,rule)=>sum+state.transactions.filter(tx=>tx.status==='confirmed'&&String(tx.date||'').slice(0,7)===key&&String(tx.date||'')>=String(rule.historyStartDate||rule.startDate||'')&&transactionMatchesRecurringRule(tx,rule)).reduce((subtotal,tx)=>{const value=transactionAmountInEur(tx);return subtotal+(value===null?0:Math.abs(value));},0),0);
         return Math.max(0,actual-realizedFixed);
       });
       const variable = variableHistory.reduce((sum,value)=>sum+value,0)/Math.max(1,variableHistory.length);
@@ -4463,7 +4463,7 @@
       const amount = statementAmount(tx, displayCurrency);
       return `<tr><td>${formatDate(tx.date)}</td><td>${safeText(transactionDescription(tx) || transactionCausale(tx) || 'Movimento')}</td><td>${safeText(transactionCausale(tx))}</td><td>${safeText(counterpart)}</td><td class="num">${amount !== null && amount > 0 ? currencyFormatter(displayCurrency).format(amount) : amount === null ? 'Cambio n.d.' : ''}</td><td class="num">${amount !== null && amount < 0 ? currencyFormatter(displayCurrency).format(Math.abs(amount)) : ''}</td></tr>`;
     }).join('');
-    const content = `<h1>Prospetto movimenti mensile</h1><div class="sub">${safeText(monthName(monthKey))} · ${safeText(accountName)}</div><div class="summary"><div>Entrate · EUR<strong>${euro.format(totals.income)}</strong></div><div>Uscite · EUR<strong>${euro.format(totals.expense)}</strong></div><div>Saldo netto · EUR<strong>${euro.format(totals.net)}</strong></div></div><table><thead><tr><th>Data</th><th>Descrizione</th><th>Causale</th><th>Contropartita</th><th class="num">Entrate</th><th class="num">Uscite</th></tr></thead><tbody>${rows || '<tr><td colspan="6">Nessun movimento nel periodo selezionato.</td></tr>'}</tbody></table><div class="foot">${transactions.length} movimenti. Prospetto personale non sostitutivo dell’estratto ufficiale della banca.</div>`;
+    const content = `<h1>Prospetto movimenti mensile</h1><div class="sub">${safeText(monthName(monthKey))} · ${safeText(accountName)} · Valuta movimenti ${safeText(displayCurrency)}</div><div class="summary"><div>Entrate · EUR<strong>${euro.format(totals.income)}</strong></div><div>Uscite · EUR<strong>${euro.format(totals.expense)}</strong></div><div>Saldo netto · EUR<strong>${euro.format(totals.net)}</strong></div></div><table><thead><tr><th>Data</th><th>Descrizione</th><th>Causale</th><th>Contropartita</th><th class="num">Entrate</th><th class="num">Uscite</th></tr></thead><tbody>${rows || '<tr><td colspan="6">Nessun movimento nel periodo selezionato.</td></tr>'}</tbody></table><div class="foot">${transactions.length} movimenti. Prospetto personale non sostitutivo dell’estratto ufficiale della banca.</div>`;
     printHtml(`Movimenti ${monthKey}`, content);
   }
   function exportReportPdf() {
@@ -4527,7 +4527,15 @@
     const categoryRows = [['Categoria', 'Spesa periodo', 'Anno prec.', 'Var. annua', 'Media attesa', 'Scostamento', 'Var. % media'], ...categories.map(row => [`${row.kind === 'detail' ? '   '.repeat(Math.min(4, row.depth || 1)) : row.kind === 'category' ? '  ' : ''}${row.name}`, row.actual, row.previousYear, deviationYearLabel(row), row.expected, row.delta, row.percent === null ? 'n.d.' : row.percent / 100])];
     const categoryFontStyles = Object.fromEntries(categories.map((row, index) => [index + 1, row.kind === 'detail' ? 'italic' : row.kind === 'summary' || row.kind === 'total' ? 'bold' : null]).filter(([, style]) => style));
     const chartCategoryRows = [['Categoria', 'Spesa periodo', 'Stesso periodo anno precedente', 'Variazione annua', 'Variazione annua %', 'Media attesa stesso anno', 'Scostamento dalla media', 'Variazione dalla media %'], ...deviations.filter(row => Math.abs(row.delta) >= 0.01).map(row => [row.name, row.actual, row.previousYear, row.yearDelta, row.yearPercent === null ? 'n.d.' : row.yearPercent / 100, row.expected, row.delta, row.percent === null ? 'n.d.' : row.percent / 100])];
-    const txRows = [['Data', 'Descrizione completa', 'Causale', 'Conto corrente', 'Importo', 'Contropartita/e', 'Stato'], ...comparisons[0].tx.map(tx => [tx.date, transactionDescription(tx) || transactionCausale(tx) || 'Movimento', transactionCausale(tx), accountLabel(tx.bankAccountId), tx.amount, tx.counterpartSplits?.length ? tx.counterpartSplits.map(s => accountLabel(s.accountId) + ' (' + euro.format(s.value) + ')').join('; ') : accountLabel(tx.counterpartAccountId), tx.status])];
+    const txRows = [['Data', 'Descrizione completa', 'Causale', 'Conto corrente', 'Valuta', 'Importo originale', 'Controvalore EUR', 'Contropartita/e', 'Stato'],
+      ...comparisons[0].tx.map(tx => [tx.date, transactionDescription(tx) || transactionCausale(tx) || 'Movimento',
+        transactionCausale(tx), accountLabel(tx.bankAccountId), transactionCurrencyCode(tx), transactionNativeAmount(tx),
+        transactionAmountInEur(tx) ?? 'Cambio n.d.',
+        tx.counterpartSplits?.length ? tx.counterpartSplits.map(split => {
+          const valueEur = splitAmountInEur(split, tx);
+          return accountLabel(split.accountId) + ' (' + currencyFormatter(split.currency || tx.currency || 'EUR').format(split.value) +
+            (valueEur === null ? '; EUR n.d.' : '; ' + euro.format(valueEur)) + ')';
+        }).join('; ') : accountLabel(tx.counterpartAccountId), tx.status])];
     const mainDeviations = deviations.filter(row => row.delta >= 0.01).sort((a, b) => b.delta - a.delta).slice(0, 5);
     if (mainDeviations.length) summaryRows.push([], ['Scostamenti principali rispetto agli altri periodi disponibili dello stesso anno'], ['Categoria', 'Spesa periodo', 'Media attesa', 'Scostamento'], ...mainDeviations.map(row => [row.name, row.actual, row.expected, row.delta]));
     const charts = [
