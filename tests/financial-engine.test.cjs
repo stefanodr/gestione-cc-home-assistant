@@ -130,7 +130,9 @@ test('creates a linked cross-currency transfer with immutable historical EUR val
   assert.equal(incoming.amount,108);
   assert.equal(incoming.amountEur,99.9);
   assert.equal(out.transferId,incoming.transferId);
-  assert.equal(out.fee.valueEur,1.5);
+  assert.equal(out.counterpartSplits.length,2);
+  assert.equal(out.counterpartSplits[1].accountId,'bank-fees');
+  assert.equal(out.counterpartSplits[1].valueEur,1.5);
   assert.equal(incoming.exchangeRateToEur,0.925);
 });
 
