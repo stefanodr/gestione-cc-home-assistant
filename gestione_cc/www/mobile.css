@@ -16,3 +16,27 @@
 .mobile-language-toggle{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:9px;background:#fff}
 .mobile-language-toggle button{min-width:34px;padding:5px 7px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:10px;font-weight:750}
 .mobile-language-toggle button[aria-pressed="true"]{background:var(--green);color:#fff}
+
+
+/* Complete dark palette for the separate smartphone read-only interface. */
+html[data-theme="dark"]{color-scheme:dark;--ink:#e4eeeb;--muted:#a5b8b2;--line:#344541;--green:#69c7aa;--green-soft:#263f39;--red:#e18b80;--red-soft:#402725;--paper:#111b1a;--white:#1b2927;--shadow:0 8px 24px rgba(0,0,0,.24)}
+html[data-theme="dark"],html[data-theme="dark"] body,html[data-theme="dark"] .mobile-app{background:#111b1a!important;color:#e4eeeb!important}
+html[data-theme="dark"] .mobile-app .topbar,html[data-theme="dark"] .mobile-app .panel,html[data-theme="dark"] .mobile-app .metric,html[data-theme="dark"] .mobile-app .error-card{background:#1b2927!important;color:#e4eeeb!important;border-color:#344541!important}
+html[data-theme="dark"] .mobile-app .brand small,html[data-theme="dark"] .mobile-app .eyebrow,html[data-theme="dark"] .mobile-app .tx-meta,html[data-theme="dark"] .mobile-app .metric>span,html[data-theme="dark"] .mobile-app .metric small,html[data-theme="dark"] .mobile-app .filter-row,html[data-theme="dark"] .mobile-app .comparison-row span,html[data-theme="dark"] .mobile-app .account-row span,html[data-theme="dark"] .mobile-app .empty{color:#a5b8b2!important}
+html[data-theme="dark"] .mobile-app .period-actions button,html[data-theme="dark"] .mobile-app .filter-row select,html[data-theme="dark"] .mobile-app .icon-button,html[data-theme="dark"] .mobile-app .mobile-balance-account-select{background:#23332f!important;color:#e4eeeb!important;border-color:#435751!important}
+html[data-theme="dark"] .mobile-app .period-tabs{background:#172622!important}
+html[data-theme="dark"] .mobile-app .period-tab{color:#a5b8b2!important}
+html[data-theme="dark"] .mobile-app .period-tab.active{background:#2b403a!important;color:#e4eeeb!important}
+html[data-theme="dark"] .mobile-app .bottom-nav{background:rgba(17,29,27,.96)!important;border-color:#344541!important}
+html[data-theme="dark"] .mobile-app .bottom-item{color:#9aaca6!important}
+html[data-theme="dark"] .mobile-app .bottom-item.active{color:#69c7aa!important}
+html[data-theme="dark"] .mobile-app .transaction-row,html[data-theme="dark"] .mobile-app .comparison-row,html[data-theme="dark"] .mobile-app .account-row{border-color:#344541!important}
+html[data-theme="dark"] .mobile-app .flow-track,html[data-theme="dark"] .mobile-app .category-track,html[data-theme="dark"] .mobile-app .trend-track,html[data-theme="dark"] .mobile-app .net-track{background:#344541!important}
+html[data-theme="dark"] .mobile-app .donut-hole{background:#1b2927!important;color:#e4eeeb!important}
+html[data-theme="dark"] .mobile-app .mobile-language-toggle{background:#1b2927!important;border-color:#435751!important}
+html[data-theme="dark"] .mobile-app .mobile-language-toggle button{color:#d5e5df!important}
+html[data-theme="dark"] .mobile-app .mobile-language-toggle button[aria-pressed="true"]{background:#27665f!important;color:#fff!important}
+html[data-theme="dark"] .mobile-app .mobile-language-label{color:#a5b8b2!important}
+html[data-theme="dark"] .mobile-app .theme-toggle{background:#23332f!important;color:#e4eeeb!important;border-color:#435751!important}
+html[data-theme="dark"] .mobile-app .readonly-tag{background:#263f39!important;color:#b9d8cd!important}
+html[data-theme="dark"] .mobile-app .balance-card{background:linear-gradient(135deg,#102b26,#1b5545)!important}

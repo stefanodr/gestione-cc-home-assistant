@@ -25,14 +25,33 @@ class ThemePreferenceTest(unittest.TestCase):
         mobile = (WWW / "mobile.html").read_text(encoding="utf-8")
         for html in (desktop, mobile):
             self.assertIn('id="themeToggle"', html)
-            self.assertIn('theme.css?v=2.1.42', html)
-            self.assertIn('theme.js?v=2.1.42', html)
+            self.assertIn('theme.css?v=2.1.43', html)
+            self.assertIn('theme.js?v=2.1.43', html)
 
     def test_theme_layer_keeps_light_as_default_and_defines_dark_palette(self):
         css = (WWW / "theme.css").read_text(encoding="utf-8")
         self.assertIn('html[data-theme="dark"]', css)
         self.assertIn('background:#111b1a', css)
         self.assertIn('@media print', css)
+
+    def test_dark_theme_covers_desktop_and_mobile_surfaces(self):
+        desktop_css = (WWW / "theme.css").read_text(encoding="utf-8")
+        mobile_css = (WWW / "mobile.css").read_text(encoding="utf-8")
+        self.assertIn(".account-summary-card", desktop_css)
+        self.assertIn(".account-modal-fields", desktop_css)
+        self.assertIn(".mobile-app .bottom-nav", mobile_css)
+        self.assertIn(".mobile-app .period-tabs", mobile_css)
+
+    def test_liquid_account_currency_drives_new_manual_movements(self):
+        app = (WWW / "app.js").read_text(encoding="utf-8")
+        html = (WWW / "index.html").read_text(encoding="utf-8")
+        self.assertIn("data-account-currency", app)
+        self.assertIn("isLiquidAccount(a)", app)
+        self.assertIn("accountById(tx?.bankAccountId)?.currency", app)
+        self.assertIn("const currency = normalizeCurrencyCode(bankAccount?.currency || 'EUR')", app)
+        self.assertIn('id="accountKindInput"', html)
+        self.assertIn('Valuta conto liquido', html)
+        self.assertNotIn("Valuta bloccata", app)
 
     def test_theme_controller_persists_to_server_and_uses_csrf(self):
         js = (WWW / "theme.js").read_text(encoding="utf-8")
@@ -41,6 +60,8 @@ class ThemePreferenceTest(unittest.TestCase):
         self.assertIn("'X-CSRF-Token':csrf", js)
         self.assertIn("body:JSON.stringify({theme:next})", js)
         self.assertIn("app-theme-change", js)
+        self.assertIn("theme-toggle-label", js)
+        self.assertIn("aria-checked", js)
         self.assertIn("/manifest-dark.webmanifest", js)
         self.assertIn("/mobile-dark.webmanifest", js)
 
