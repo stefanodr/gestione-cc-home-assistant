@@ -1,3 +1,17 @@
+## 2.1.46
+
+### Italiano
+- Corretto il contrasto dei valori negativi nella scheda «Risultato del periodo» del Report in tema scuro.
+- Adeguati badge «PASSIVO» e messaggio descrittivo «PASSIVO: le uscite superano le entrate» con sfondo e testo leggibili.
+- Migliorata la leggibilità delle etichette e degli importi nella sezione di valutazione del periodo.
+- Aggiornati versione add-on/app e riferimenti cache degli asset.
+
+### English
+- Fixed contrast for negative values in the Report period assessment card in dark theme.
+- Restyled the «DEFICIT» badge and explanatory deficit message with readable dark-theme colors.
+- Improved label and amount readability in the period assessment section.
+- Updated add-on/app version and asset cache references.
+
 ## 2.1.45
 
 ### Italiano
