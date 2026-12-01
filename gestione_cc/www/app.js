@@ -4370,10 +4370,20 @@
       if (closeButton) closeButton.addEventListener('click', () => printWindow.close());
     }
   }
+  function statementDisplayCurrency(accountFilter) {
+    return accountFilter === 'all' ? 'EUR' : normalizeCurrencyCode(accountById(accountFilter)?.currency || 'EUR');
+  }
+  function statementAmount(tx, currency) {
+    if (currency === 'EUR') return transactionAmountInEur(tx);
+    return transactionCurrencyCode(tx) === currency ? transactionNativeAmount(tx) : null;
+  }
   function statementContext() {
     const monthKey = monthSelection();
     const transactions = exportPeriodTransactions(monthKey);
-    return { monthKey, transactions, totals: cashFlowTotals(transactions), accountName: state.reportAccountId === 'all' ? 'Tutti i conti liquidi' : accountReportLabelById(state.reportAccountId) };
+    const accountFilter = state.reportAccountId || 'all';
+    const displayCurrency = statementDisplayCurrency(accountFilter);
+    return { monthKey, transactions, totals: cashFlowTotals(transactions), displayCurrency,
+      accountName: accountFilter === 'all' ? 'Tutti i conti liquidi' : accountReportLabelById(accountFilter) };
   }
   function overviewStatementContext() {
     const monthKey = monthSelection();
@@ -4383,17 +4393,22 @@
     const accountFilter = state.reportAccountId || state.bankAccountId || 'all';
     const belongsToAccount = tx => accountFilter === 'all' || tx.bankAccountId === accountFilter;
     const validTransactions = state.transactions.filter(tx => tx.status !== 'duplicate' && belongsToAccount(tx) && parseDate(tx.date));
-    const openingBase = accountFilter === 'all' || accountFilter === state.bankAccountId ? Number(state.openingBalance || 0) : 0;
-    const opening = openingBase + validTransactions.filter(tx => tx.date < start).reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+    const displayCurrency = statementDisplayCurrency(accountFilter);
+    const openingBase = (accountFilter === 'all' || accountFilter === state.bankAccountId) && displayCurrency === 'EUR' ? Number(state.openingBalance || 0) : 0;
+    const opening = openingBase + validTransactions.filter(tx => tx.date < start).reduce((sum, tx) => {
+      const amount = statementAmount(tx, displayCurrency); return amount === null ? sum : sum + amount;
+    }, 0);
     const transactions = validTransactions.filter(tx => tx.date >= start && tx.date <= end)
       .sort((a, b) => parseDate(a.date).localeCompare(parseDate(b.date)) || String(a.id || '').localeCompare(String(b.id || '')));
     let running = opening;
     const rows = transactions.map(tx => {
-      const amount = Number(tx.amount) || 0;
-      running += amount;
-      return { tx, income: amount > 0 ? amount : 0, expense: amount < 0 ? Math.abs(amount) : 0, balance: running };
+      const amount = statementAmount(tx, displayCurrency);
+      if (amount !== null) running += amount;
+      return { tx, amount, income: amount === null ? null : (amount > 0 ? amount : 0),
+        expense: amount === null ? null : (amount < 0 ? Math.abs(amount) : 0), balance: running };
     });
-    return { monthKey, start, end, opening, closing: running, transactions, rows,
+    return { monthKey, start, end, opening, closing: running, transactions, rows, displayCurrency,
+      unconvertedCount: rows.filter(row => row.amount === null).length,
       accountName: accountFilter === 'all' ? 'Tutti i conti liquidi' : accountReportLabelById(accountFilter),
       totals: cashFlowTotals(transactions) };
   }
@@ -4401,9 +4416,9 @@
     const ctx = overviewStatementContext();
     const rows = ctx.rows.map(({ tx, income, expense, balance }) => {
       const description = transactionDescription(tx) || transactionCausale(tx) || 'Movimento';
-      return '<tr><td>' + formatDate(tx.date) + '</td><td>' + safeText(description) + '</td><td class="num">' + (income ? euro.format(income) : '') + '</td><td class="num">' + (expense ? euro.format(expense) : '') + '</td><td class="num">' + euro.format(balance) + '</td></tr>';
+      return '<tr><td>' + formatDate(tx.date) + '</td><td>' + safeText(description) + '</td><td class="num">' + (income === null ? 'Cambio n.d.' : (income ? currencyFormatter(ctx.displayCurrency).format(income) : '')) + '</td><td class="num">' + (expense === null ? 'Cambio n.d.' : (expense ? currencyFormatter(ctx.displayCurrency).format(expense) : '')) + '</td><td class="num">' + currencyFormatter(ctx.displayCurrency).format(balance) + '</td></tr>';
     }).join('');
-    const content = '<h1>Estratto conto</h1><div class="sub">' + safeText(monthName(ctx.monthKey)) + ' · ' + safeText(ctx.accountName) + '</div><div class="statement-opening">Saldo iniziale <strong>' + euro.format(ctx.opening) + '</strong></div><table class="statement-table"><thead><tr><th>Data</th><th>Descrizione</th><th class="num">Entrate</th><th class="num">Uscite</th><th class="num">Saldo progressivo</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5">Nessun movimento nel periodo selezionato.</td></tr>') + '</tbody></table><section class="statement-ending"><h2>Riepilogo del periodo</h2><div class="summary"><div>Entrate<strong>' + euro.format(ctx.totals.income) + '</strong></div><div>Uscite<strong>' + euro.format(ctx.totals.expense) + '</strong></div><div>Saldo finale<strong>' + euro.format(ctx.closing) + '</strong></div></div><div class="foot">' + ctx.transactions.length + ' movimenti · Periodo dal ' + formatDate(ctx.start) + ' al ' + formatDate(ctx.end) + '. Prospetto personale non sostitutivo dell’estratto ufficiale della banca.</div></section>';
+    const content = '<h1>Estratto conto</h1><div class="sub">' + safeText(monthName(ctx.monthKey)) + ' · ' + safeText(ctx.accountName) + ' · Valuta ' + safeText(ctx.displayCurrency) + '</div><div class="statement-opening">Saldo iniziale <strong>' + currencyFormatter(ctx.displayCurrency).format(ctx.opening) + '</strong></div><table class="statement-table"><thead><tr><th>Data</th><th>Descrizione</th><th class="num">Entrate</th><th class="num">Uscite</th><th class="num">Saldo progressivo</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5">Nessun movimento nel periodo selezionato.</td></tr>') + '</tbody></table><section class="statement-ending"><h2>Riepilogo del periodo</h2><div class="summary"><div>Entrate<strong>' + euro.format(ctx.totals.income) + '</strong></div><div>Uscite<strong>' + euro.format(ctx.totals.expense) + '</strong></div><div>Saldo finale<strong>' + euro.format(ctx.closing) + '</strong></div></div><div class="foot">' + ctx.transactions.length + ' movimenti · Periodo dal ' + formatDate(ctx.start) + ' al ' + formatDate(ctx.end) + '. Prospetto personale non sostitutivo dell’estratto ufficiale della banca.</div></section>';
     printHtml('Estratto-conto-' + ctx.monthKey, content, { reportToolbar: true, toolbarTitle: 'Estratto conto' });
   }
   function exportOverviewStatementXlsx() {
@@ -4412,13 +4427,15 @@
       ['ESTRATTO CONTO · GESTIONE C/C'],
       ['Periodo', monthName(ctx.monthKey)],
       ['Conto', ctx.accountName],
+      ['Valuta saldi e movimenti', ctx.displayCurrency],
       ['Saldo iniziale', ctx.opening],
       [],
-      ['Data', 'Descrizione', 'Causale', 'Entrate', 'Uscite', 'Saldo progressivo', 'Contropartita', 'Stato'],
+      ['Data', 'Descrizione', 'Causale', 'Entrate', 'Uscite', 'Saldo progressivo', 'Contropartita', 'Valuta', 'Importo originale', 'Controvalore EUR', 'Stato'],
       ...ctx.rows.map(({ tx, income, expense, balance }) => [
         tx.date, transactionDescription(tx) || transactionCausale(tx) || 'Movimento',
-        transactionCausale(tx), income || '', expense || '', balance,
+        transactionCausale(tx), income ?? '', expense ?? '', balance,
         tx.counterpartSplits?.length ? tx.counterpartSplits.map(s => accountLabel(s.accountId)).join('; ') : accountLabel(tx.counterpartAccountId),
+        transactionCurrencyCode(tx), transactionNativeAmount(tx), transactionAmountInEur(tx) ?? 'Cambio n.d.',
         tx.status || ''
       ]),
       []
@@ -4440,12 +4457,13 @@
     }]);
   }
   function exportStatementPdf() {
-    const { monthKey, transactions, totals, accountName } = statementContext();
+    const { monthKey, transactions, totals, accountName, displayCurrency } = statementContext();
     const rows = transactions.map(tx => {
       const counterpart = tx.counterpartSplits?.length ? tx.counterpartSplits.map(s => accountLabel(s.accountId)).join('; ') : accountLabel(tx.counterpartAccountId);
-      return `<tr><td>${formatDate(tx.date)}</td><td>${safeText(transactionDescription(tx) || transactionCausale(tx) || 'Movimento')}</td><td>${safeText(transactionCausale(tx))}</td><td>${safeText(counterpart)}</td><td class="num">${tx.amount > 0 ? euro.format(tx.amount) : ''}</td><td class="num">${tx.amount < 0 ? euro.format(Math.abs(tx.amount)) : ''}</td></tr>`;
+      const amount = statementAmount(tx, displayCurrency);
+      return `<tr><td>${formatDate(tx.date)}</td><td>${safeText(transactionDescription(tx) || transactionCausale(tx) || 'Movimento')}</td><td>${safeText(transactionCausale(tx))}</td><td>${safeText(counterpart)}</td><td class="num">${amount !== null && amount > 0 ? currencyFormatter(displayCurrency).format(amount) : amount === null ? 'Cambio n.d.' : ''}</td><td class="num">${amount !== null && amount < 0 ? currencyFormatter(displayCurrency).format(Math.abs(amount)) : ''}</td></tr>`;
     }).join('');
-    const content = `<h1>Prospetto movimenti mensile</h1><div class="sub">${safeText(monthName(monthKey))} · ${safeText(accountName)}</div><div class="summary"><div>Entrate<strong>${euro.format(totals.income)}</strong></div><div>Uscite<strong>${euro.format(totals.expense)}</strong></div><div>Saldo netto del periodo<strong>${euro.format(totals.net)}</strong></div></div><table><thead><tr><th>Data</th><th>Descrizione</th><th>Causale</th><th>Contropartita</th><th class="num">Entrate</th><th class="num">Uscite</th></tr></thead><tbody>${rows || '<tr><td colspan="6">Nessun movimento nel periodo selezionato.</td></tr>'}</tbody></table><div class="foot">${transactions.length} movimenti. Prospetto personale non sostitutivo dell’estratto ufficiale della banca.</div>`;
+    const content = `<h1>Prospetto movimenti mensile</h1><div class="sub">${safeText(monthName(monthKey))} · ${safeText(accountName)}</div><div class="summary"><div>Entrate · EUR<strong>${euro.format(totals.income)}</strong></div><div>Uscite · EUR<strong>${euro.format(totals.expense)}</strong></div><div>Saldo netto · EUR<strong>${euro.format(totals.net)}</strong></div></div><table><thead><tr><th>Data</th><th>Descrizione</th><th>Causale</th><th>Contropartita</th><th class="num">Entrate</th><th class="num">Uscite</th></tr></thead><tbody>${rows || '<tr><td colspan="6">Nessun movimento nel periodo selezionato.</td></tr>'}</tbody></table><div class="foot">${transactions.length} movimenti. Prospetto personale non sostitutivo dell’estratto ufficiale della banca.</div>`;
     printHtml(`Movimenti ${monthKey}`, content);
   }
   function exportReportPdf() {
