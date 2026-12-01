@@ -2347,7 +2347,7 @@
           ? `<button class="row-action row-action-review" data-edit-tx="${safeText(item.id)}">Rivedi</button> <button class="row-action row-action-split" data-split-tx="${safeText(item.id)}">Ripartisci</button>`
           : `<button class="row-action row-action-split" data-split-tx="${safeText(item.id)}">Dividi</button> <button class="row-action row-action-review" data-confirm-tx="${safeText(item.id)}">Conferma</button>`;
       const attachmentCount = Number(attachmentCounts[item.id] || 0);
-      return `<tr><td class="tx-select-cell">${selectionCell}</td><td class="date-cell">${formatDate(item.date)}</td><td class="name-cell"><span class="name-primary"><strong>${primaryLabel}</strong>${safeText(primaryText)}</span>${causaleRow}</td><td class="amount-cell ${item.amount >= 0 ? 'amount-in' : 'amount-out'}">${euro.format(item.amount)}</td><td><span class="name-secondary">${safeText(accountPathAt(accountById(item.bankAccountId), item.date))}</span></td><td>${accountCell}</td><td><span class="confidence ${confidenceClass}">${confidenceLabel}</span></td><td><span class="status-chip ${item.counterpartSplits?.length > 1 ? 'status-confirmed' : item.status === 'confirmed' ? 'status-confirmed' : 'status-pending'}">${item.counterpartSplits?.length > 1 ? 'Suddiviso' : item.status === 'confirmed' ? 'Confermato' : 'Da rivedere'}</span></td><td class="transaction-actions">${actions} <span class="attachment-action-wrap"><button class="row-action" data-attachments-tx="${safeText(item.id)}">Allegati</button><span class="attachment-count-badge ${attachmentCount ? '' : 'hidden'}" aria-label="${attachmentCount} allegati">${attachmentCount}</span></span> <button class="row-action" data-history-tx="${safeText(item.id)}">Storico</button> <button class="row-action row-action-danger" data-delete-tx="${safeText(item.id)}">Elimina</button></td></tr>`;
+      return `<tr><td class="tx-select-cell">${selectionCell}</td><td class="date-cell">${formatDate(item.date)}</td><td class="name-cell"><span class="name-primary"><strong>${primaryLabel}</strong>${safeText(primaryText)}</span>${causaleRow}</td><td class="amount-cell ${item.amount >= 0 ? 'amount-in' : 'amount-out'}">${currencyFormatter(transactionCurrencyCode(item)).format(item.amount)}</td><td><span class="name-secondary">${safeText(accountPathAt(accountById(item.bankAccountId), item.date))}</span></td><td>${accountCell}</td><td><span class="confidence ${confidenceClass}">${confidenceLabel}</span></td><td><span class="status-chip ${item.counterpartSplits?.length > 1 ? 'status-confirmed' : item.status === 'confirmed' ? 'status-confirmed' : 'status-pending'}">${item.counterpartSplits?.length > 1 ? 'Suddiviso' : item.status === 'confirmed' ? 'Confermato' : 'Da rivedere'}</span></td><td class="transaction-actions">${actions} <span class="attachment-action-wrap"><button class="row-action" data-attachments-tx="${safeText(item.id)}">Allegati</button><span class="attachment-count-badge ${attachmentCount ? '' : 'hidden'}" aria-label="${attachmentCount} allegati">${attachmentCount}</span></span> <button class="row-action" data-history-tx="${safeText(item.id)}">Storico</button> <button class="row-action row-action-danger" data-delete-tx="${safeText(item.id)}">Elimina</button></td></tr>`;
     }).join('');
     $$('[data-select-tx]', body).forEach(input => input.addEventListener('change', () => {
       if (input.checked) transactionSelection.add(input.dataset.selectTx);
@@ -2548,6 +2548,8 @@
     if (selected && banks.some(a => a.id === selected)) $('#manualBankAccount').value = selected;
     $('#manualDate').value = localDateKey(new Date());
     $('#manualPayee').value = ''; $('#manualAmount').value = '';
+    $('#manualExchangeRate').value = '';
+    updateManualCurrencyFields();
     populateManualCounterAccounts();
     $('#manualTransactionModal').classList.remove('hidden');
     $('#manualPayee').focus();
@@ -2556,19 +2558,43 @@
     refreshAccountSearchOptions();
   }
   function closeManualTransaction() { $('#manualTransactionModal').classList.add('hidden'); }
+  function updateManualCurrencyFields() {
+    const account = accountById($('#manualBankAccount')?.value);
+    const currency = normalizeCurrencyCode(account?.currency || 'EUR');
+    const rateField = $('#manualExchangeRate'), rateLabel = $('#manualCurrencyHint');
+    if (!rateField || !rateLabel) return;
+    const foreign = currency !== 'EUR';
+    rateField.disabled = !foreign;
+    rateField.required = foreign;
+    if (!foreign) rateField.value = '1';
+    else if (rateField.value === '1') rateField.value = '';
+    rateLabel.textContent = foreign
+      ? 'Valuta del conto: ' + currency + '. Inserisci quanti EUR vale 1 ' + currency + ' alla data del movimento.'
+      : 'Valuta del conto: EUR. Il cambio è fissato a 1.';
+  }
+  $('#manualBankAccount')?.addEventListener('change', updateManualCurrencyFields);
   $('#manualAmount')?.addEventListener('focus', event => ungroupAmountField(event.currentTarget));
   $('#manualAmount')?.addEventListener('blur', event => groupAmountField(event.currentTarget));
   async function saveManualTransaction() {
     const date = $('#manualDate').value, payee = $('#manualPayee').value.trim();
     const amount = parseAmount($('#manualAmount').value), bankAccountId = $('#manualBankAccount').value;
+    const bankAccount = accountById(bankAccountId);
+    const currency = normalizeCurrencyCode(bankAccount?.currency || 'EUR');
+    const exchangeRateToEur = currency === 'EUR' ? 1 : Number(String($('#manualExchangeRate').value || '').replace(',', '.'));
     const counterpartText = $('#manualCounterAccount').value.trim();
     const chosenCounterpart = counterpartText ? state.accounts.find(a => normalize(a.path) === normalize(counterpartText)) : null;
     const counterpartAccountId = chosenCounterpart?.id || null;
     if (!date || !payee || !bankAccountId || !Number.isFinite(amount) || amount === 0) {
       showNotice('Completa il movimento', 'Inserisci data, descrizione, conto corrente e un importo diverso da zero.'); return;
     }
+    if (currency !== 'EUR' && (!Number.isFinite(exchangeRateToEur) || exchangeRateToEur <= 0)) {
+      showNotice('Cambio mancante', 'Per un movimento in valuta estera inserisci il controvalore in EUR di una unità della valuta alla data del movimento.'); return;
+    }
     if (counterpartText && (!counterpartAccountId || counterpartAccountId === bankAccountId)) { showNotice('Scegli una voce valida', 'Digita una categoria e selezionala dall’elenco alfabetico, oppure lascia il campo vuoto.'); return; }
-    const tx = { id: uid('m'), date, amount, payee, memo: '', bankAccountId, counterpartAccountId, counterpartSplits: counterpartAccountId ? [{ accountId: counterpartAccountId, value: -amount, memo: '' }] : [], status: counterpartAccountId ? 'confirmed' : 'pending', confidence: counterpartAccountId ? 1 : 0.1, source: 'manual' };
+    const amountEur = window.GestioneFinancialEngine.amountInEur({ amount, currency, exchangeRateToEur });
+    const tx = { id: uid('m'), date, amount, currency, exchangeRateToEur, amountEur, payee, memo: '', bankAccountId, counterpartAccountId,
+      counterpartSplits: counterpartAccountId ? [{ accountId: counterpartAccountId, value: -amount, currency, exchangeRateToEur, valueEur: -amountEur, memo: '' }] : [],
+      status: counterpartAccountId ? 'confirmed' : 'pending', confidence: counterpartAccountId ? 1 : 0.1, source: 'manual' };
     state.transactions.push(tx);
     if (counterpartAccountId) learnRule('payee', payee, counterpartAccountId);
     closeManualTransaction(); await saveState(); renderAll();
@@ -2970,8 +2996,20 @@
       const tags=Array.isArray(a.tags)?a.tags:[];
       const tagMarkup=tags.length?'<small class="account-tags">'+tags.map(tag=>'<span>'+safeText(tag)+'</span>').join('')+'</small>':'';
       const typeOptions = (isGnuCashAccountType(a.type) ? '' : `<option value="${safeText(a.type || '')}" selected>${safeText(a.type || 'Da verificare')} · tipo attuale</option>`) + GNUCASH_ACCOUNT_TYPES.map(type => `<option value="${type}" ${type === String(a.type || '').toUpperCase() ? 'selected' : ''}>${safeText(accountTypeLabel(type))} · ${type}</option>`).join('');
-      return `<tr><td class="account-path-cell" title="${safeText(a.path)}"><strong class="account-path-name">${safeText(a.path)}</strong>${tagMarkup}<div class="account-row-actions"><button class="row-action" data-rename-account="${safeText(a.id)}">Rinomina</button><button class="row-action" data-tags-account="${safeText(a.id)}">Tag</button></div></td><td><select data-gnucash-type-account="${safeText(a.id)}" aria-label="Tipo GnuCash di ${safeText(a.path)}" style="max-width:210px;padding:6px;border:1px solid #dce5e2;border-radius:6px;background:var(--panel,#fff);color:var(--text,#17212b)">${typeOptions}</select></td><td><span class="account-class ${cls}">${safeText(a.classification || 'Da verificare')}</span></td><td><select data-hierarchy-account="${safeText(a.id)}" aria-label="Classificazione gerarchica di ${safeText(a.path)}" style="max-width:190px;padding:6px;border:1px solid #dce5e2;border-radius:6px">${options}</select><small style="display:block;color:#71817d">${a.hasChildren ? (a.hasDirectMovements ? 'Ha sottoconti e movimenti diretti' : 'Ha sottoconti') : 'Conto senza sottoconti'}</small></td><td class="num account-movement-cell">${txCount > 0 ? '<button type="button" class="account-movement-count" data-account-movements="'+safeText(a.id)+'" aria-label="Apri '+txCount+' movimenti di '+safeText(a.path)+'">'+txCount+'</button>' : '0'}</td><td>${budgetEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-budget-include-account="'+safeText(a.id)+'" '+(a.includeInBudget===true?'checked':'')+' > Includi nel Budget/Report</label>' : '—'}</td><td>${mortgageEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-mortgage-account="'+safeText(a.id)+'" '+(a.mortgage===true?'checked':'')+'> Mutuo</label>' : '—'}</td><td><button type="button" class="row-action row-action-danger" data-delete-account="'+safeText(a.id)+'">Elimina</button></td></tr>`;
+      const currencyCode = normalizeCurrencyCode(a.currency || 'EUR');
+      const currencyCell = ['ASSET','BANK','CASH','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','CREDIT','LIABILITY','EQUITY','CREDITLINE'].includes(String(a.type || '').toUpperCase())
+        ? `<input type="text" value="${safeText(currencyCode)}" maxlength="3" data-account-currency="${safeText(a.id)}" aria-label="Valuta ${safeText(a.path)}" style="width:64px;text-transform:uppercase" ${txCount > 0 ? 'disabled title="Valuta bloccata: il conto ha movimenti storici"' : ''}>`
+        : '—';
+      return `<tr><td class="account-path-cell" title="${safeText(a.path)}"><strong class="account-path-name">${safeText(a.path)}</strong>${tagMarkup}<div class="account-row-actions"><button class="row-action" data-rename-account="${safeText(a.id)}">Rinomina</button><button class="row-action" data-tags-account="${safeText(a.id)}">Tag</button></div></td><td>${currencyCell}</td><td><select data-gnucash-type-account="${safeText(a.id)}" aria-label="Tipo GnuCash di ${safeText(a.path)}" style="max-width:210px;padding:6px;border:1px solid #dce5e2;border-radius:6px;background:var(--panel,#fff);color:var(--text,#17212b)">${typeOptions}</select></td><td><span class="account-class ${cls}">${safeText(a.classification || 'Da verificare')}</span></td><td><select data-hierarchy-account="${safeText(a.id)}" aria-label="Classificazione gerarchica di ${safeText(a.path)}" style="max-width:190px;padding:6px;border:1px solid #dce5e2;border-radius:6px">${options}</select><small style="display:block;color:#71817d">${a.hasChildren ? (a.hasDirectMovements ? 'Ha sottoconti e movimenti diretti' : 'Ha sottoconti') : 'Conto senza sottoconti'}</small></td><td class="num account-movement-cell">${txCount > 0 ? '<button type="button" class="account-movement-count" data-account-movements="'+safeText(a.id)+'" aria-label="Apri '+txCount+' movimenti di '+safeText(a.path)+'">'+txCount+'</button>' : '0'}</td><td>${budgetEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-budget-include-account="'+safeText(a.id)+'" '+(a.includeInBudget===true?'checked':'')+' > Includi nel Budget/Report</label>' : '—'}</td><td>${mortgageEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-mortgage-account="'+safeText(a.id)+'" '+(a.mortgage===true?'checked':'')+'> Mutuo</label>' : '—'}</td><td><button type="button" class="row-action row-action-danger" data-delete-account="'+safeText(a.id)+'">Elimina</button></td></tr>`;
     }).join('');
+    $('#accountsBody').querySelectorAll('[data-account-currency]').forEach(input => input.addEventListener('change', async () => {
+      const account = accountById(input.dataset.accountCurrency), next = String(input.value || '').trim().toUpperCase();
+      if (!account || !/^[A-Z]{3}$/.test(next)) { showNotice('Valuta non valida', 'Inserisci un codice valuta ISO di tre lettere, ad esempio EUR, USD o CHF.'); renderAccounts(); return; }
+      if (accountMovementCount(account.id) > 0) { showNotice('Valuta bloccata', 'Non modificare la valuta di un conto con movimenti storici.'); renderAccounts(); return; }
+      const previous = account.currency || 'EUR'; account.currency = next;
+      if (!await saveState()) { account.currency = previous; showNotice('Modifica non salvata', 'La valuta precedente è stata ripristinata.'); }
+      renderAccounts();
+    }));
     $('#accountsBody').querySelectorAll('[data-account-movements]').forEach(button=>button.addEventListener('click',()=>openAccountMovements(button.dataset.accountMovements)));
     // Associa ogni pulsante direttamente al conto della stessa riga renderizzata.
     // Non dipendiamo da dataset/attributi HTML per recuperare l'ID da eliminare.
@@ -3443,6 +3481,7 @@
   }
   function openAddAccount() {
     $('#accountNameInput').value = '';
+    $('#accountCurrencyInput').value = 'EUR';
     $('#accountEconomicCheckbox').checked = false;
     $('#accountEconomicTypeWrap').classList.add('hidden');
     $('#accountEconomicType').value = 'EXPENSE';
@@ -3473,7 +3512,8 @@
     const parentGuess = parentPath ? state.accounts.find(account => normalize(account.path) === normalize(parentPath)) : null;
     const economic = $('#accountEconomicCheckbox').checked;
     const type = economic ? ($('#accountEconomicType').value === 'INCOME' ? 'INCOME' : 'EXPENSE') : 'ASSET';
-    const account = { id: uid('a'), name: parts.at(-1), path, type, classification: classifyType(type), parentId: parentGuess?.id || 'root' };
+    const currency = normalizeCurrencyCode($('#accountCurrencyInput').value || 'EUR');
+    const account = { id: uid('a'), name: parts.at(-1), path, type, classification: classifyType(type), parentId: parentGuess?.id || 'root', ...(type === 'ASSET' ? { currency } : {}) };
     state.accounts.push(account);
     const saved = await saveState();
     if (!saved) {
