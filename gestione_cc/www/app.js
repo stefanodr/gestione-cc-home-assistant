@@ -3453,6 +3453,7 @@
       const idCol=col([/^id( esterno| conto| account)?$/,/^guid$/,/^account id$/,/^codice conto$/,/^codice$/]);
       const budgetCol=col([/^includi nel budget$/,/^budget$/,/^include in budget$/]);
       const mortgageCol=col([/^mutuo$/,/^mortgage$/,/^finanziamento$/]);
+      const currencyCol=col([/^valuta$/,/^currency$/,/^commodity$/]);
       if(pathCol<0)throw new Error('Manca la colonna Percorso conto o Nome conto: indica il nome completo del conto, mantenendo la gerarchia con i due punti. Nessun conto è stato importato.');
       if(typeCol<0&&classCol<0)throw new Error('Manca la colonna Tipo GnuCash o Classificazione. Aggiungi una delle due colonne e ripeti l’importazione. Nessun conto è stato importato.');
       const parsed=[];
@@ -3462,7 +3463,8 @@
         const rawClass=classCol>=0?String(row[classCol]??'').trim():'';
         const type=externalAccountType(rawType,path,rawClass);
         const mortgageGuess=/mutuo|finanziamento|prestito/.test(normalize(path))&&!accountImportIsLiquid({type,path});
-        const item={path,type,rawType,rawClass,externalId:idCol>=0?String(row[idCol]??'').trim():'',
+        const rawCurrency=currencyCol>=0?String(row[currencyCol]??'').trim().toUpperCase():'';
+        const item={path,type,rawType,rawClass,currency:/^[A-Z]{3}$/.test(rawCurrency)?rawCurrency:'EUR',externalId:idCol>=0?String(row[idCol]??'').trim():'',
           includeInBudget:budgetCol>=0?externalBoolean(row[budgetCol])??mortgageGuess:mortgageGuess,
           mortgage:mortgageCol>=0?externalBoolean(row[mortgageCol])??mortgageGuess:mortgageGuess,generatedParent:false};
         const old=parsed.find(x=>normalize(x.path)===normalize(path));
@@ -3534,6 +3536,7 @@
             const parentPath=item.path.split(':').slice(0,-1).join(':'),parent=parentPath?byPath.get(normalize(parentPath)):state.accounts.find(x=>x.type==='ROOT');
             if(parentPath&&!parent)throw new Error('Conto padre mancante per "'+item.path+'".');
             const account={id:uid('a'),name:item.path.split(':').pop(),path:item.path,type:item.type,classification:classifyType(item.type),parentId:parent?.id||'root',includeInBudget:item.includeInBudget===true,mortgage:item.mortgage===true,importSource:source,importGeneratedParent:item.generatedParent===true};
+            if(['ASSET','BANK','CASH','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','CREDIT','LIABILITY','EQUITY','CREDITLINE','TRADING'].includes(String(item.type).toUpperCase()))account.currency=normalizeCurrencyCode(item.currency||'EUR');
             if(item.externalId)account.externalAccountIds=[{source,id:item.externalId}];
             state.accounts.push(account);byPath.set(key,account);added.push(account);
           }
@@ -3559,10 +3562,10 @@
   }
   function downloadAccountTemplate() {
     const accounts=state.accounts.filter(a=>a.type!=='ROOT').slice().sort((a,b)=>String(a.path||'').localeCompare(String(b.path||''),appLocale()));
-    const rows=[['ID esterno','Percorso conto','Tipo GnuCash','Classificazione','Includi nel budget','Mutuo'],...accounts.map(a=>[
+    const rows=[['ID esterno','Percorso conto','Tipo GnuCash','Valuta','Classificazione','Includi nel budget','Mutuo'],...accounts.map(a=>[
       (a.externalAccountIds||[]).find(x=>x.source===a.importSource)?.id||a.sourceAccountId||'',a.path||a.name||'',a.type||'ASSET',
-      a.classification||classifyType(a.type||'ASSET'),a.includeInBudget===true?'Sì':'No',a.mortgage===true?'Sì':'No'])];
-    downloadXlsx('Modello-piano-dei-conti-ContiChiari.xlsx',[{name:'Piano dei conti',rows,widths:[24,52,22,24,22,14],headerRow:0,autoFilter:true}]);
+      a.currency||'EUR',a.classification||classifyType(a.type||'ASSET'),a.includeInBudget===true?'Sì':'No',a.mortgage===true?'Sì':'No'])];
+    downloadXlsx('Modello-piano-dei-conti-ContiChiari.xlsx',[{name:'Piano dei conti',rows,widths:[24,52,22,12,24,22,14],headerRow:0,autoFilter:true}]);
   }
   function exportAccountsPdf() {
     const accounts=state.accounts.filter(account=>account.type!=='ROOT').slice().sort((a,b)=>String(a.path||'').localeCompare(String(b.path||''),appLocale()));
@@ -3571,11 +3574,11 @@
       const parent=account.parentId?accountById(account.parentId):null;
       const tags=Array.isArray(account.tags)?account.tags.join(', '):'';
       const history=Array.isArray(account.nameHistory)?account.nameHistory.map(item=>[item.path,item.from?'dal '+formatDate(item.from):'',item.to?'al '+formatDate(item.to):''].filter(Boolean).join(' ')).join(' · '):'';
-      return '<tr><td>'+safeText(account.id||'—')+'</td><td>'+safeText(account.path||account.name||'')+'</td><td>'+safeText(account.type||'—')+'</td><td>'+safeText(account.classification||'—')+'</td><td>'+safeText(account.hierarchyType||'—')+' · '+(account.hierarchyTypeSource==='manuale'?'manuale':'automatico')+'</td><td>'+safeText(parent?.path||'—')+'</td><td class="num">'+txCount+'</td><td>'+(account.includeInBudget===true?'Sì':'No')+'</td><td>'+(account.mortgage===true?'Sì':'No')+'</td><td>'+safeText(account.hasChildren?'Sì':'No')+'</td><td>'+safeText(account.validFrom?formatDate(account.validFrom):'—')+'</td><td>'+safeText(tags||'—')+'</td><td>'+safeText(history||'—')+'</td></tr>';
+      return '<tr><td>'+safeText(account.id||'—')+'</td><td>'+safeText(account.path||account.name||'')+'</td><td>'+safeText(account.currency||'—')+'</td><td>'+safeText(account.type||'—')+'</td><td>'+safeText(account.classification||'—')+'</td><td>'+safeText(account.hierarchyType||'—')+' · '+(account.hierarchyTypeSource==='manuale'?'manuale':'automatico')+'</td><td>'+safeText(parent?.path||'—')+'</td><td class="num">'+txCount+'</td><td>'+(account.includeInBudget===true?'Sì':'No')+'</td><td>'+(account.mortgage===true?'Sì':'No')+'</td><td>'+safeText(account.hasChildren?'Sì':'No')+'</td><td>'+safeText(account.validFrom?formatDate(account.validFrom):'—')+'</td><td>'+safeText(tags||'—')+'</td><td>'+safeText(history||'—')+'</td></tr>';
     }).join('');
     const summary=[['Patrimoniale',accounts.filter(a=>a.classification==='Patrimoniale').length],['Economica',accounts.filter(a=>a.classification==='Economica').length],['Tecnica',accounts.filter(a=>a.classification==='Tecnica').length]];
     const summaryHtml=summary.map(item=>'<div>Conti '+item[0].toLowerCase()+'<strong>'+item[1]+'</strong></div>').join('');
-    const content='<h1>Piano dei conti</h1><div class="sub">Esportazione completa · '+accounts.length+' conti · '+new Date().toLocaleDateString(appLocale())+'</div><div class="summary">'+summaryHtml+'</div><table><thead><tr><th>ID</th><th>Percorso conto</th><th>Tipo GnuCash</th><th>Classificazione</th><th>Gerarchia</th><th>Conto padre</th><th class="num account-movement-heading">Movimenti</th><th>Budget/Report</th><th>Mutuo</th><th>Ha sottoconti</th><th>Decorrenza nome</th><th>Tag</th><th>Storico denominazioni</th></tr></thead><tbody>'+(rows||'<tr><td colspan="13">Nessun conto presente.</td></tr>')+'</tbody></table><p class="foot">Il documento include i conti e i metadati attualmente presenti nell’archivio. I movimenti non sono esportati.</p>';
+    const content='<h1>Piano dei conti</h1><div class="sub">Esportazione completa · '+accounts.length+' conti · '+new Date().toLocaleDateString(appLocale())+'</div><div class="summary">'+summaryHtml+'</div><table><thead><tr><th>ID</th><th>Percorso conto</th><th>Valuta</th><th>Tipo GnuCash</th><th>Classificazione</th><th>Gerarchia</th><th>Conto padre</th><th class="num account-movement-heading">Movimenti</th><th>Budget/Report</th><th>Mutuo</th><th>Ha sottoconti</th><th>Decorrenza nome</th><th>Tag</th><th>Storico denominazioni</th></tr></thead><tbody>'+(rows||'<tr><td colspan="14">Nessun conto presente.</td></tr>')+'</tbody></table><p class="foot">Il documento include i conti e i metadati attualmente presenti nell’archivio. I movimenti non sono esportati.</p>';
     printHtml('Piano-dei-conti',content,{reportToolbar:true,toolbarTitle:'Piano dei conti · esportazione PDF'});
   }
   function openAddAccount() {
