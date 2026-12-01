@@ -1548,9 +1548,10 @@
     // Match the Overview balance at the end of the latest closed month for the selected account scope.
     const liquidIds=new Set(state.accounts.filter(isLiquidAccount).map(account=>account.id));
     const allLiquidSelected=liquidIds.size>0&&[...liquidIds].every(id=>ids.has(id));
-    const openingBase=allLiquidSelected||ids.has(state.bankAccountId)?Number(state.openingBalance)||0:0;
+    const mainAccountCurrency=normalizeCurrencyCode(accountById(state.bankAccountId)?.currency||'EUR');
+    const openingBase=(allLiquidSelected||ids.has(state.bankAccountId))&&mainAccountCurrency==='EUR'?(Number(state.openingBalance)||0):0;
     const openingTransactions=state.transactions.filter(tx=>String(tx.date||'')<=cutoff&&tx.status!=='duplicate'&&(allLiquidSelected||ids.has(tx.bankAccountId)));
-    const openingBalance=Math.round((openingBase+openingTransactions.reduce((sum,tx)=>sum+(Number(tx.amount)||0),0)+Number.EPSILON)*100)/100;
+    const openingBalance=Math.round((openingBase+openingTransactions.reduce((sum,tx)=>{const value=transactionAmountInEur(tx);return sum+(value===null?0:value);},0)+Number.EPSILON)*100)/100;
     const openingBalanceUnknown=accounts
       .filter(account=>account.id!==state.bankAccountId&&account.openingBalance==null)
       .map(account=>account.path||account.name||account.id);
@@ -1564,8 +1565,9 @@
       for(const tx of state.transactions){
         if(tx.status!=='confirmed'||String(tx.date||'').slice(0,7)!==month||!isLiquidAccount(accountById(tx.bankAccountId)))continue;
         if(scopeIds&&!scopeIds.has(String(tx.bankAccountId)))continue;
-        if(tx.counterpartSplits?.length){for(const split of tx.counterpartSplits)if(split.accountId===accountId)total+=Math.abs(Number(split.value)||0);}
-        else if(tx.counterpartAccountId===accountId)total+=Math.abs(Number(tx.amount)||0);
+        if(tx.counterpartSplits?.length){
+          for(const split of tx.counterpartSplits)if(split.accountId===accountId){const value=splitAmountInEur(split,tx);if(value!==null)total+=Math.abs(value);}
+        } else if(tx.counterpartAccountId===accountId){const value=transactionAmountInEur(tx);if(value!==null)total+=Math.abs(value);}
       }
       return Math.round((total+Number.EPSILON)*100)/100;
     };
