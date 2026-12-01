@@ -162,7 +162,7 @@
     return rows;
   }
 
-  const BALANCE_ACCOUNT_TYPES = new Set(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
+  const MONETARY_ACCOUNT_TYPES = new Set(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
   function normalizeCurrency(value, fallback = 'EUR') {
     const code = String(value ?? '').trim().toUpperCase();
     if (/^[A-Z]{3}$/.test(code)) return code;
@@ -221,10 +221,10 @@
     const byId = new Map(state.accounts.map(account => [String(account.id), account]));
     for (const account of state.accounts) {
       const type = String(account.type || '').toUpperCase();
-      if (!BALANCE_ACCOUNT_TYPES.has(type)) continue;
       const commoditySpace = String(account.commoditySpace || '').toUpperCase();
       const commodity = String(account.commodityId || '').toUpperCase();
       const importedCurrency = ['ISO4217', 'CURRENCY'].includes(commoditySpace) && /^[A-Z]{3}$/.test(commodity) ? commodity : null;
+      if (!MONETARY_ACCOUNT_TYPES.has(type) && !importedCurrency && !account.currency) continue;
       const currency = normalizeCurrency(account.currency || importedCurrency || 'EUR');
       if (account.currency !== currency) { account.currency = currency; changed = true; }
     }
