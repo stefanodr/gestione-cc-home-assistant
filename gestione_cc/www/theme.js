@@ -22,6 +22,10 @@
     document.documentElement.style.colorScheme = current;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', current === 'dark' ? DARK_COLOR : (isMobile() ? '#f3f7f5' : LIGHT_COLOR));
+    const manifest = document.querySelector('link[rel="manifest"]');
+    if (manifest) manifest.setAttribute('href', current === 'dark'
+      ? (isMobile() ? '/mobile-dark.webmanifest' : '/manifest-dark.webmanifest')
+      : (isMobile() ? '/mobile.webmanifest' : '/manifest.webmanifest'));
     updateButton();
     window.dispatchEvent(new Event('app-theme-change'));
   }
