@@ -268,7 +268,8 @@ const gncHelpers=[
 vm.runInContext(gncHelpers+'\nthis.parseGnuCash=parseGnuCashXml;',gncContext);
 const gncImported=gncContext.parseGnuCash('fixture');
 assert.equal(gncImported.accounts.find(a=>a.id==='bank-usd').currency,'USD');
-assert.equal(gncImported.accounts.find(a=>a.id==='food').currency,'EUR');
+assert.equal(Object.hasOwn(gncImported.accounts.find(a=>a.id==='food'),'currency'),false);
+assert.equal(gncImported.accounts.find(a=>a.id==='food').commodityId,'EUR');
 assert.equal(gncImported.transactions.length,1);
 assert.equal(gncImported.transactions[0].currency,'EUR');
 assert.equal(gncImported.transactions[0].amount,-92);
@@ -278,6 +279,7 @@ assert.equal(gncImported.transactions[0].amountEur,-92);
 assert.equal(gncImported.transactions[0].exchangeRateToEur,1);
 assert.equal(gncImported.transactions[0].counterpartSplits[0].value,92);
 assert.equal(gncImported.transactions[0].counterpartSplits[0].valueEur,92);
+assert.equal(gncImported.transactions[0].counterpartSplits[0].nativeCurrency,'EUR');
 assert.equal(gncImported.transactions[0].gnucashTransactionCurrency,'EUR');
 
 console.log('OK: OFX, ricorrenze, trasferimenti, budget e saldi previsionali su più conti.');
