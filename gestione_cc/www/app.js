@@ -1969,8 +1969,10 @@
     const allAccounts = accountFilter === 'all';
     const selectedAccount = allAccounts ? null : accountById(accountFilter);
     const currency = allAccounts ? 'EUR' : normalizeCurrencyCode(selectedAccount?.currency || 'EUR');
-    const openingBase = accountFilter === 'all' || String(accountFilter) === String(state.bankAccountId || '')
-      ? Number(state.openingBalance || 0) : 0;
+    const mainAccountCurrency = normalizeCurrencyCode(accountById(state.bankAccountId)?.currency || 'EUR');
+    const openingBase = accountFilter === 'all'
+      ? (mainAccountCurrency === 'EUR' ? Number(state.openingBalance || 0) : 0)
+      : String(accountFilter) === String(state.bankAccountId || '') ? Number(state.openingBalance || 0) : 0;
     const movementBalance = transactions.reduce((sum, tx) => {
       if (!allAccounts) {
         const txCurrency = transactionCurrencyCode(tx);
