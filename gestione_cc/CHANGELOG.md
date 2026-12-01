@@ -1,3 +1,23 @@
+## 2.1.45
+
+### Italiano
+- Completata la copertura del tema scuro per il controllo «Nascondi importi per privacy».
+- Corretti sfondi e testi del confronto per anno e del periodo selezionato in Panoramica e Report.
+- Uniformati i badge «Affidabilità» e «Stato» nella tabella Movimenti.
+- Corretto il colore del foro centrale e della legenda del grafico Spazio allegati nell'Archivio documenti.
+- Adeguati al tema scuro l'indicatore di avanzamento e il messaggio di calcolo delle Previsioni.
+- Corretti descrizione, righe riepilogative e periodi omogenei nel Report degli scostamenti.
+- Uniformati sfondi e numeri delle sezioni della Guida di utilizzo.
+
+### English
+- Completed dark-theme styling for the «Hide amounts for privacy» control.
+- Fixed backgrounds and text in the year comparison and selected-period rows in Overview and Reports.
+- Updated the «Confidence» and «Status» badges in the Transactions table.
+- Fixed the centre hole and legend colours of the Document Archive storage chart.
+- Applied dark-theme styling to the Forecast progress indicator and calculation message.
+- Fixed the description, summary rows and like-for-like periods in the variance Report.
+- Unified backgrounds and section numbers in the User Guide.
+
 ## 2.1.44
 - IT: Completate le diciture «Tema scuro» e «Tema chiaro» e uniformate le superfici residue del tema scuro, inclusi la barra delle azioni multiple dei Movimenti e il pannello Spazio allegati dell'Archivio documenti. Nel Piano dei conti la colonna è ora «Valuta conto»: la valuta viene scelta alla creazione e non è più modificabile. L'eliminazione di un conto con movimenti è bloccata anche dal server; i movimenti devono essere riassegnati senza cancellarli. Se la valuta è errata, è possibile eliminare e ricreare il conto soltanto quando non ha movimenti.
 - EN: Clarified the “Dark theme” and “Light theme” labels and completed the remaining dark-theme surfaces, including the Transactions bulk-actions toolbar and the Document archive storage panel. The Chart of accounts column is now “Account currency”: currency is selected at account creation and can no longer be changed. Deleting an account with transactions is also blocked by the server; transactions must be reassigned without deleting them. If the currency is incorrect, the account can only be deleted and recreated when it has no transactions.
