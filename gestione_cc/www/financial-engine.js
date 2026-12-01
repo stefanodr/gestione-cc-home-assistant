@@ -205,12 +205,14 @@
   function splitAmountInEur(split = {}, transaction = {}) {
     const value = Number(split.value);
     if (!Number.isFinite(value)) return null;
-    const currency = split.currency || transaction.currency || 'EUR';
+    const currency = normalizeCurrency(split.currency || transaction.currency || 'EUR');
+    const transactionCurrency = normalizeCurrency(transaction.currency || 'EUR');
+    const historicalRate = split.exchangeRateToEur ?? (currency === transactionCurrency ? transaction.exchangeRateToEur : undefined);
     return amountInEur({
       amount: value,
       currency,
       amountEur: split.valueEur,
-      exchangeRateToEur: split.exchangeRateToEur ?? transaction.exchangeRateToEur
+      exchangeRateToEur: historicalRate
     });
   }
   function normalizeCurrencyMetadata(state) {
