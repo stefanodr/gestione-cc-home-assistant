@@ -162,6 +162,94 @@
     return rows;
   }
 
+  const BALANCE_ACCOUNT_TYPES = new Set(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
+  function normalizeCurrency(value, fallback = 'EUR') {
+    const code = String(value ?? '').trim().toUpperCase();
+    if (/^[A-Z]{3}$/.test(code)) return code;
+    const safeFallback = String(fallback ?? 'EUR').trim().toUpperCase();
+    return /^[A-Z]{3}$/.test(safeFallback) ? safeFallback : 'EUR';
+  }
+  function currencyMinorUnits(currency = 'EUR') {
+    try {
+      return new Intl.NumberFormat('en', { style: 'currency', currency: normalizeCurrency(currency) })
+        .resolvedOptions().maximumFractionDigits;
+    } catch (_) { return 2; }
+  }
+  function roundCurrency(value, currency = 'EUR') {
+    const amount = Number(value);
+    if (!Number.isFinite(amount)) return NaN;
+    const scale = 10 ** currencyMinorUnits(currency);
+    return Math.round((amount + Number.EPSILON) * scale) / scale;
+  }
+  // exchangeRateToEur is the historical EUR value of one unit of the source currency.
+  // If a non-EUR transaction has no stored EUR amount or historical rate, return null:
+  // silently treating it as EUR would corrupt totals and reports.
+  function amountInEur({ amount, currency = 'EUR', amountEur, exchangeRateToEur } = {}) {
+    const value = Number(amount);
+    if (!Number.isFinite(value)) return null;
+    const code = normalizeCurrency(currency);
+    if (code === 'EUR') return roundCurrency(value, 'EUR');
+    if (Number.isFinite(Number(amountEur))) return roundCurrency(Number(amountEur), 'EUR');
+    const rate = Number(exchangeRateToEur);
+    if (!Number.isFinite(rate) || rate <= 0) return null;
+    return roundCurrency(value * rate, 'EUR');
+  }
+  function transactionAmountInEur(transaction = {}) {
+    return amountInEur({
+      amount: transaction.amount,
+      currency: transaction.currency || 'EUR',
+      amountEur: transaction.amountEur,
+      exchangeRateToEur: transaction.exchangeRateToEur
+    });
+  }
+  function splitAmountInEur(split = {}, transaction = {}) {
+    const value = Number(split.value);
+    if (!Number.isFinite(value)) return null;
+    const currency = split.currency || transaction.currency || 'EUR';
+    return amountInEur({
+      amount: value,
+      currency,
+      amountEur: split.valueEur,
+      exchangeRateToEur: split.exchangeRateToEur ?? transaction.exchangeRateToEur
+    });
+  }
+  function normalizeCurrencyMetadata(state) {
+    if (!state || !Array.isArray(state.accounts) || !Array.isArray(state.transactions)) return false;
+    let changed = false;
+    const byId = new Map(state.accounts.map(account => [String(account.id), account]));
+    for (const account of state.accounts) {
+      const type = String(account.type || '').toUpperCase();
+      if (!BALANCE_ACCOUNT_TYPES.has(type)) continue;
+      const commoditySpace = String(account.commoditySpace || '').toUpperCase();
+      const commodity = String(account.commodityId || '').toUpperCase();
+      const importedCurrency = ['ISO4217', 'CURRENCY'].includes(commoditySpace) && /^[A-Z]{3}$/.test(commodity) ? commodity : null;
+      const currency = normalizeCurrency(account.currency || importedCurrency || 'EUR');
+      if (account.currency !== currency) { account.currency = currency; changed = true; }
+    }
+    for (const transaction of state.transactions) {
+      const bank = byId.get(String(transaction.bankAccountId));
+      const currency = normalizeCurrency(transaction.currency || bank?.currency || 'EUR');
+      if (transaction.currency !== currency) { transaction.currency = currency; changed = true; }
+      if (currency === 'EUR' && !Number.isFinite(Number(transaction.amountEur))) {
+        transaction.amountEur = roundCurrency(transaction.amount, 'EUR'); changed = true;
+      }
+      if (currency === 'EUR' && transaction.exchangeRateToEur !== 1) {
+        transaction.exchangeRateToEur = 1; changed = true;
+      }
+      for (const split of transaction.counterpartSplits || []) {
+        const splitCurrency = normalizeCurrency(split.currency || currency);
+        if (split.currency !== splitCurrency) { split.currency = splitCurrency; changed = true; }
+        if (splitCurrency === 'EUR' && !Number.isFinite(Number(split.valueEur))) {
+          split.valueEur = roundCurrency(split.value, 'EUR'); changed = true;
+        }
+        if (splitCurrency === 'EUR' && split.exchangeRateToEur !== 1) {
+          split.exchangeRateToEur = 1; changed = true;
+        }
+      }
+    }
+    return changed;
+  }
+
   root.GestioneFinancialEngine = Object.freeze({ classifyHierarchy, consolidateBalances, inferFrequency,
     detectRecurrences, buildBudgetSnapshot, isDuplicateOccurrence, buildLiquidityForecast, normalizeDescription: norm });
   if (typeof module !== 'undefined' && module.exports) module.exports = root.GestioneFinancialEngine;
