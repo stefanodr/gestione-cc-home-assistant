@@ -481,7 +481,11 @@
       showNotice('Google Drive scollegato', 'I file di backup già presenti nel tuo Drive sono rimasti intatti.');
     });
   }
-  window.addEventListener('app-theme-change', () => {\n    requestAnimationFrame(() => { if ($('#view-overview')?.classList.contains('active')) { renderOverview(); drawFlowChart(); } });\n  });\n\n  async function initialize() {
+  window.addEventListener('app-theme-change', () => {
+    requestAnimationFrame(() => { if ($('#view-overview')?.classList.contains('active')) { renderOverview(); drawFlowChart(); } });
+  });
+
+  async function initialize() {
     const retryButton = $('#retryAppLoading');
     setAppProgress(8, 'Connessione al database');
     await paintAppProgress();
