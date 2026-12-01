@@ -11,7 +11,7 @@
     const button = $('themeToggle');
     if (!button) return;
     const dark = current === 'dark';
-    const label = english() ? (dark ? 'Light' : 'Dark') : (dark ? 'Chiaro' : 'Scuro');
+    const label = english() ? (dark ? 'Light theme' : 'Dark theme') : (dark ? 'Tema chiaro' : 'Tema scuro');
     button.innerHTML = '<span class="theme-toggle-icon" aria-hidden="true">' + (dark ? '☀' : '☾') + '</span><span class="theme-toggle-label">' + label + '</span>';
     button.setAttribute('role','switch'); button.setAttribute('aria-checked',String(dark)); button.setAttribute('aria-pressed',String(dark));
     button.setAttribute('aria-label', english() ? (dark ? 'Switch to light theme' : 'Switch to dark theme') : (dark ? 'Passa al tema chiaro' : 'Passa allo scuro'));
