@@ -339,3 +339,32 @@ html[data-theme="dark"] #view-guide .guide-topic-actions button {
 html[data-theme="dark"] #view-guide .guide-topic summary:after {
   color:#a5b8b2!important;
 }
+
+
+/* 2.1.46 — Report assessment dark-theme contrast. */
+html[data-theme="dark"] #view-reports .report-assessment .report-deltas {
+  border-top-color:#344541!important;
+  border-bottom-color:#344541!important;
+}
+html[data-theme="dark"] #view-reports .report-assessment .report-deltas span {
+  color:#a5b8b2!important;
+}
+html[data-theme="dark"] #view-reports .report-assessment .report-deltas strong.amount-out,
+html[data-theme="dark"] #view-reports .report-assessment h2.amount-out,
+html[data-theme="dark"] #view-reports .report-assessment .report-top-expense strong.amount-out {
+  color:#ff9b8e!important;
+}
+html[data-theme="dark"] #view-reports .report-assessment .report-verdict-badge.verdict-negative {
+  background:#492b29!important;
+  color:#ffb4a9!important;
+  border:1px solid #75443e!important;
+}
+html[data-theme="dark"] #view-reports .report-assessment-bottom>p {
+  background:#20352f!important;
+  color:#d5e5df!important;
+  border:1px solid #3a5a50!important;
+}
+html[data-theme="dark"] #view-reports .report-assessment-bottom>p strong,
+html[data-theme="dark"] #view-reports .report-assessment-bottom>p b {
+  color:#f0f5f2!important;
+}
