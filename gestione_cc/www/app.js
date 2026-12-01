@@ -23,6 +23,11 @@
     return normalizeCurrencyCode(tx?.nativeCurrency && tx?.nativeAmount !== undefined
       ? tx.nativeCurrency : (tx?.currency || accountById(tx?.bankAccountId)?.currency || 'EUR'));
   }
+  function transactionPostingCurrency(tx) {
+    // GnuCash split values use the transaction commodity, which can differ
+    // from the native commodity/quantity of the bank account posting.
+    return normalizeCurrencyCode(tx?.currency || transactionCurrencyCode(tx));
+  }
   function transactionNativeAmount(tx) {
     const value = tx?.nativeCurrency && tx?.nativeAmount !== undefined ? Number(tx.nativeAmount) : Number(tx?.amount);
     return Number.isFinite(value) ? value : null;
@@ -2707,7 +2712,7 @@
     const accountId = select ? state.accounts.find(a => normalize(a.path) === normalize(select.value))?.id : tx.suggestionId;
     if (!accountId) { showNotice('Scegli un conto', 'Seleziona il conto di contropartita prima di confermare.'); return; }
     tx.counterpartAccountId = accountId;
-    const txCurrency = normalizeCurrencyCode(tx.currency || transactionCurrencyCode(tx)), splitValue = -tx.amount;
+    const txCurrency = transactionPostingCurrency(tx), splitValue = -tx.amount;
     const splitEur = window.GestioneFinancialEngine?.splitAmountInEur({ value: splitValue, currency: txCurrency, exchangeRateToEur: tx.exchangeRateToEur }, tx);
     tx.counterpartSplits = [{ accountId, value: splitValue, currency: txCurrency,
       ...(Number.isFinite(splitEur) ? { valueEur: splitEur } : {}),
@@ -2727,7 +2732,7 @@
     refreshAccountSearchOptions();
     splitEditingId = id;
     $('#splitTitle').textContent = tx.payee || 'Movimento importato';
-    const txCurrency = normalizeCurrencyCode(tx.currency || transactionCurrencyCode(tx)), txFormatter = currencyFormatter(txCurrency);
+    const txCurrency = transactionPostingCurrency(tx), txFormatter = currencyFormatter(txCurrency);
     $('#splitSubtitle').textContent = `${formatDate(tx.date)} · ${tx.amount < 0 ? 'suddividi l’uscita' : 'suddividi l’entrata'} di ${txFormatter.format(Math.abs(tx.amount))} tra una o più voci. La somma da assegnare è ${txFormatter.format(-tx.amount)}.`;
     const rows = tx.counterpartSplits?.length ? tx.counterpartSplits : [{ accountId: tx.counterpartAccountId || tx.suggestionId || defaultCounterAccount(tx.amount), value: -tx.amount, memo: tx.memo || '' }];
     $('#splitRows').innerHTML = rows.map(row => splitRowHtml(row)).join('');
@@ -2775,7 +2780,7 @@
     const splits = $$('.split-row', $('#splitRows')).map(row => {
       const selectedPath = $('.split-account-search', row).value.trim();
       const account = state.accounts.find(a => normalize(a.path) === normalize(selectedPath));
-      const value = parseAmount($('.split-amount', row).value), currency = normalizeCurrencyCode(tx.currency || transactionCurrencyCode(tx));
+      const value = parseAmount($('.split-amount', row).value), currency = transactionPostingCurrency(tx);
       const valueEur = window.GestioneFinancialEngine?.splitAmountInEur({ value, currency, exchangeRateToEur: tx.exchangeRateToEur }, tx);
       return { accountId: account?.id || '', value, currency,
         ...(Number.isFinite(valueEur) ? { valueEur } : {}),
@@ -2783,7 +2788,7 @@
     });
     if (splits.some(s => !s.accountId || s.accountId === tx.bankAccountId || !Number.isFinite(s.value) || s.value === 0)) { showNotice('Completa le righe', 'Per ogni riga seleziona una categoria dall’elenco e inserisci un importo diverso da zero.'); return; }
     const sum = splits.reduce((total, s) => total + s.value, 0);
-    if (Math.abs(sum + tx.amount) > .005) { const formatter = currencyFormatter(normalizeCurrencyCode(tx.currency || transactionCurrencyCode(tx))); showNotice('Il riparto non quadra', `La somma deve essere ${formatter.format(-tx.amount)}; la differenza è ${formatter.format(-tx.amount - sum)}.`); return; }
+    if (Math.abs(sum + tx.amount) > .005) { const formatter = currencyFormatter(transactionPostingCurrency(tx)); showNotice('Il riparto non quadra', `La somma deve essere ${formatter.format(-tx.amount)}; la differenza è ${formatter.format(-tx.amount - sum)}.`); return; }
     tx.counterpartSplits = splits; tx.counterpartAccountId = splits.length === 1 ? splits[0].accountId : null; tx.suggestionId = tx.counterpartAccountId; tx.status = 'confirmed'; tx.confidence = 1;
     if (splits.length === 1) { learnRule('payee', tx.payee, splits[0].accountId); learnRule('memo', tx.memo, splits[0].accountId); }
     $('#splitModal').classList.add('hidden'); await saveState(); renderAll();

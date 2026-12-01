@@ -7,6 +7,7 @@ const financialEngine = require('../gestione_cc/www/financial-engine.js');
 (async () => {
 
 const source = fs.readFileSync('gestione_cc/www/app.js', 'utf8');
+const financialEngine = require('../gestione_cc/www/financial-engine.js');
 function extract(name, nextName) {
   const asyncStart = source.indexOf('async function ' + name + '(');
   const start = asyncStart >= 0 ? asyncStart : source.indexOf('function ' + name + '(');
@@ -16,6 +17,14 @@ function extract(name, nextName) {
   if (source.slice(end - 6, end) === 'async ') end -= 6;
   return source.slice(start, end);
 }
+const postingCurrencyHelpers = extract('transactionCurrencyCode', 'transactionNativeAmount');
+const currencyContext = { normalizeCurrencyCode: financialEngine.normalizeCurrency,
+  accountById: () => null };
+vm.createContext(currencyContext);
+vm.runInContext(postingCurrencyHelpers + '\nthis.postingCurrency = transactionPostingCurrency;', currencyContext);
+assert.equal(currencyContext.postingCurrency({currency:'EUR',nativeCurrency:'USD',nativeAmount:-100,amount:-92}), 'EUR');
+assert.equal(currencyContext.postingCurrency({currency:'USD',amount:-100}), 'USD');
+
 const parseAmount = extract('parseAmount', 'normalize');
 const ofxParser = extract('parseOfxDate', 'parseQif');
 const context = { uid: prefix => prefix + '-test', parseAmount: null };
