@@ -8,12 +8,13 @@ WWW = ROOT / "gestione_cc" / "www"
 
 class ThemePreferenceTest(unittest.TestCase):
     def test_theme_endpoint_is_available_to_readonly_mobile_sessions(self):
-        self.assertIn('"/api/status", "/api/mobile/state", "/api/ui/theme"', SERVER)
-        self.assertIn('"/api/mobile/login", "/api/mobile/logout", "/api/ui/theme"', SERVER)
-        self.assertIn('urlparse(self.path).path not in ("/api/mobile/logout", "/api/ui/theme")', SERVER)
+        self.assertIn('"/api/status", "/api/mobile/state", "/api/mobile/theme"', SERVER)
+        self.assertIn('"/api/mobile/login", "/api/mobile/logout", "/api/mobile/theme"', SERVER)
+        self.assertIn('urlparse(self.path).path not in ("/api/mobile/logout", "/api/mobile/theme")', SERVER)
 
     def test_theme_write_is_csrf_protected_and_strictly_validated(self):
-        self.assertIn('if path == "/api/ui/theme":', SERVER)
+        self.assertIn('if path in ("/api/ui/theme", "/api/mobile/theme"):', SERVER)
+        self.assertIn('item.get("role") != "readonly"', SERVER)
         self.assertIn('item = self.require_auth(csrf=True)', SERVER)
         self.assertIn('theme not in ("light", "dark")', SERVER)
         self.assertIn('integration_set_setting("ui_theme", theme)', SERVER)
@@ -35,7 +36,8 @@ class ThemePreferenceTest(unittest.TestCase):
 
     def test_theme_controller_persists_to_server_and_uses_csrf(self):
         js = (WWW / "theme.js").read_text(encoding="utf-8")
-        self.assertIn("fetch('/api/ui/theme'", js)
+        self.assertIn("isMobile() ? '/api/mobile/theme' : '/api/ui/theme'", js)
+        self.assertIn("fetch(endpoint()", js)
         self.assertIn("'X-CSRF-Token':csrf", js)
         self.assertIn("body:JSON.stringify({theme:next})", js)
         self.assertIn("app-theme-change", js)
