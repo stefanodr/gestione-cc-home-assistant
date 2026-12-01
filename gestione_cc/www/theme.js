@@ -25,13 +25,14 @@
     updateButton();
     window.dispatchEvent(new Event('app-theme-change'));
   }
+  const endpoint = () => isMobile() ? '/api/mobile/theme' : '/api/ui/theme';
   async function load() {
     try {
-      const response = await fetch('/api/status', {credentials:'same-origin',cache:'no-store'});
-      if (response.ok) { const status = await response.json(); csrf = status.csrf || ''; }
-      const result = await fetch('/api/ui/theme', {credentials:'same-origin',cache:'no-store'});
-      if (result.ok) { const data = await result.json(); paint(data.theme); }
-      else paint('light');
+      const result = await fetch(endpoint(), {credentials:'same-origin',cache:'no-store'});
+      if (!result.ok) throw new Error('theme_load_failed');
+      const data = await result.json();
+      csrf = data.csrf || '';
+      paint(data.theme);
     } catch (_) { paint('light'); }
   }
   async function toggle() {
@@ -39,7 +40,7 @@
     const next = previous === 'dark' ? 'light' : 'dark';
     paint(next);
     try {
-      const response = await fetch('/api/ui/theme', {
+      const response = await fetch(endpoint(), {
         method:'POST', credentials:'same-origin', cache:'no-store',
         headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
         body:JSON.stringify({theme:next})
