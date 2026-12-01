@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '2.1.43';
+  const APP_VERSION = '2.1.44';
   const GNUCASH_ACCOUNT_TYPES = Object.freeze(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','INCOME','EXPENSE','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
   const isGnuCashAccountType = type => GNUCASH_ACCOUNT_TYPES.includes(String(type || '').toUpperCase());
   let appLanguage = window.getAppLanguage?.() === 'en' ? 'en' : 'it';
@@ -3137,31 +3137,11 @@
       const tagMarkup=tags.length?'<small class="account-tags">'+tags.map(tag=>'<span>'+safeText(tag)+'</span>').join('')+'</small>':'';
       const typeOptions = (isGnuCashAccountType(a.type) ? '' : `<option value="${safeText(a.type || '')}" selected>${safeText(a.type || 'Da verificare')} · tipo attuale</option>`) + GNUCASH_ACCOUNT_TYPES.map(type => `<option value="${type}" ${type === String(a.type || '').toUpperCase() ? 'selected' : ''}>${safeText(accountTypeLabel(type))} · ${type}</option>`).join('');
       const currencyCode = normalizeCurrencyCode(a.currency || 'EUR');
-      const currencyChoices = ['EUR','USD','CHF','GBP','JPY','CAD','AUD','NZD','CNY','SEK','NOK','DKK','PLN','CZK','TRY','INR','BRL','AED'];
-      const currencyOptions = [...new Set([currencyCode, ...currencyChoices])].map(code => `<option value="${safeText(code)}" ${code === currencyCode ? 'selected' : ''}>${safeText(code)}</option>`).join('');
-      const currencyCell = isLiquidAccount(a)
-        ? `<select data-account-currency="${safeText(a.id)}" aria-label="Valuta del conto liquido ${safeText(a.path)}" title="I nuovi movimenti useranno questa valuta" class="account-currency-select">${currencyOptions}</select>`
-        : ['ASSET','BANK','CASH','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','CREDIT','LIABILITY','EQUITY','CREDITLINE'].includes(String(a.type || '').toUpperCase())
-          ? `<span class="account-currency-static">${safeText(currencyCode)}</span>`
-          : '—';
+      const currencyCell = isLiquidAccount(a) || ['ASSET','BANK','CASH','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','CREDIT','LIABILITY','EQUITY','CREDITLINE'].includes(String(a.type || '').toUpperCase())
+        ? `<span class="account-currency-static" title="Valuta impostata alla creazione del conto / Currency fixed when the account is created">${safeText(currencyCode)}</span>`
+        : '—';
       return `<tr><td class="account-path-cell" title="${safeText(a.path)}"><strong class="account-path-name">${safeText(a.path)}</strong>${tagMarkup}<div class="account-row-actions"><button class="row-action" data-rename-account="${safeText(a.id)}">Rinomina</button><button class="row-action" data-tags-account="${safeText(a.id)}">Tag</button></div></td><td>${currencyCell}</td><td><select data-gnucash-type-account="${safeText(a.id)}" aria-label="Tipo GnuCash di ${safeText(a.path)}" style="max-width:210px;padding:6px;border:1px solid #dce5e2;border-radius:6px;background:var(--panel,#fff);color:var(--text,#17212b)">${typeOptions}</select></td><td><span class="account-class ${cls}">${safeText(a.classification || 'Da verificare')}</span></td><td><select data-hierarchy-account="${safeText(a.id)}" aria-label="Classificazione gerarchica di ${safeText(a.path)}" style="max-width:190px;padding:6px;border:1px solid #dce5e2;border-radius:6px">${options}</select><small style="display:block;color:#71817d">${a.hasChildren ? (a.hasDirectMovements ? 'Ha sottoconti e movimenti diretti' : 'Ha sottoconti') : 'Conto senza sottoconti'}</small></td><td class="num account-movement-cell">${txCount > 0 ? '<button type="button" class="account-movement-count" data-account-movements="'+safeText(a.id)+'" aria-label="Apri '+txCount+' movimenti di '+safeText(a.path)+'">'+txCount+'</button>' : '0'}</td><td>${budgetEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-budget-include-account="'+safeText(a.id)+'" '+(a.includeInBudget===true?'checked':'')+' > Includi nel Budget/Report</label>' : '—'}</td><td>${mortgageEligible ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-mortgage-account="'+safeText(a.id)+'" '+(a.mortgage===true?'checked':'')+'> Mutuo</label>' : '—'}</td><td><button type="button" class="row-action row-action-danger" data-delete-account="'+safeText(a.id)+'">Elimina</button></td></tr>`;
     }).join('');
-    $('#accountsBody').querySelectorAll('[data-account-currency]').forEach(input => input.addEventListener('change', async () => {
-      const account = accountById(input.dataset.accountCurrency), next = String(input.value || '').trim().toUpperCase();
-      if (!account || !isLiquidAccount(account) || !/^[A-Z]{3}$/.test(next)) { showNotice('Valuta non valida', 'Seleziona un codice valuta ISO valido per il conto liquido.'); renderAccounts(); return; }
-      const previous = normalizeCurrencyCode(account.currency || 'EUR');
-      if (next === previous) return;
-      const previousTransactions = JSON.parse(JSON.stringify(state.transactions));
-      state.transactions.forEach(tx => {
-        if (tx.bankAccountId !== account.id) return;
-        if (!tx.currency && !tx.nativeCurrency) tx.currency = previous;
-        for (const split of tx.counterpartSplits || []) if (!split.currency) split.currency = tx.currency || previous;
-      });
-      account.currency = next;
-      if (!await saveState()) { account.currency = previous; state.transactions = previousTransactions; showNotice('Modifica non salvata', 'La valuta precedente è stata ripristinata.'); }
-      else showNotice('Valuta del conto aggiornata', 'I nuovi movimenti useranno ' + next + '. I movimenti già registrati conservano la valuta e il cambio storico.');
-      renderAccounts(); renderAll();
-    }));
     $('#accountsBody').querySelectorAll('[data-account-movements]').forEach(button=>button.addEventListener('click',()=>openAccountMovements(button.dataset.accountMovements)));
     // Associa ogni pulsante direttamente al conto della stessa riga renderizzata.
     // Non dipendiamo da dataset/attributi HTML per recuperare l'ID da eliminare.
