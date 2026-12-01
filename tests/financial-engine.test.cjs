@@ -67,3 +67,54 @@ test('forecast rolls each closing balance into next opening and separates flows'
   assert.equal(rows[1].openingBalance,930);
   assert.equal(rows[1].closingBalance,960);
 });
+
+test('normalizes currency codes and preserves EUR as the legacy default', () => {
+  assert.equal(engine.normalizeCurrency('usd'), 'USD');
+  assert.equal(engine.normalizeCurrency('not-a-currency'), 'EUR');
+  assert.equal(engine.normalizeCurrency(undefined), 'EUR');
+});
+
+test('rounds amounts using the currency minor-unit precision', () => {
+  assert.equal(engine.roundCurrency(123.456, 'EUR'), 123.46);
+  assert.equal(engine.roundCurrency(123.456, 'JPY'), 123);
+  assert.equal(engine.roundCurrency(123.4567, 'BHD'), 123.457);
+});
+
+test('uses stored historical EUR amount before any current exchange rate', () => {
+  assert.equal(engine.amountInEur({amount:100,currency:'USD',amountEur:92,exchangeRateToEur:0.95}),92);
+  assert.equal(engine.transactionAmountInEur({amount:-100,currency:'USD',amountEur:-91.25,exchangeRateToEur:0.95}),-91.25);
+});
+
+test('converts with a historical EUR rate and refuses to guess when missing', () => {
+  assert.equal(engine.amountInEur({amount:100,currency:'USD',exchangeRateToEur:0.92}),92);
+  assert.equal(engine.amountInEur({amount:100,currency:'USD'}),null);
+  assert.equal(engine.amountInEur({amount:100,currency:'EUR'}),100);
+});
+
+test('converts split amounts using their own historical currency metadata', () => {
+  const tx={currency:'USD',exchangeRateToEur:0.91};
+  assert.equal(engine.splitAmountInEur({value:-20},tx),-18.2);
+  assert.equal(engine.splitAmountInEur({value:-20,currency:'CHF',valueEur:-21.4},tx),-21.4);
+  assert.equal(engine.splitAmountInEur({value:-20,currency:'CHF'},tx),-18.2);
+});
+
+test('migrates legacy account and transaction currency metadata additively to EUR', () => {
+  const state={accounts:[{id:'bank',type:'BANK'},{id:'food',type:'EXPENSE'}],
+    transactions:[{id:'t',bankAccountId:'bank',amount:-12,counterpartSplits:[{accountId:'food',value:12}]}]};
+  assert.equal(engine.normalizeCurrencyMetadata(state),true);
+  assert.equal(state.accounts[0].currency,'EUR');
+  assert.equal(Object.hasOwn(state.accounts[1],'currency'),false);
+  assert.equal(state.transactions[0].currency,'EUR');
+  assert.equal(state.transactions[0].amountEur,-12);
+  assert.equal(state.transactions[0].exchangeRateToEur,1);
+  assert.equal(state.transactions[0].counterpartSplits[0].valueEur,12);
+});
+
+test('preserves imported ISO currency metadata on balance-bearing accounts', () => {
+  const state={accounts:[{id:'bank',type:'BANK',commoditySpace:'ISO4217',commodityId:'CHF'}],
+    transactions:[{id:'t',bankAccountId:'bank',amount:-50}]};
+  engine.normalizeCurrencyMetadata(state);
+  assert.equal(state.accounts[0].currency,'CHF');
+  assert.equal(state.transactions[0].currency,'CHF');
+  assert.equal(engine.transactionAmountInEur(state.transactions[0]),null);
+});
