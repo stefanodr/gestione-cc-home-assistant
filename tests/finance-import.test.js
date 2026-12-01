@@ -128,7 +128,9 @@ const accountContext = {
     ]
   },
   normalize: value => String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(),
-  accountById: id => accountContext.state.accounts.find(a => a.id === id)
+  accountById: id => accountContext.state.accounts.find(a => a.id === id),
+  transactionAmountInEur: financialEngine.transactionAmountInEur,
+  splitAmountInEur: financialEngine.splitAmountInEur
 };
 vm.createContext(accountContext);
 vm.runInContext(extract('isLiquidAccount', 'periodTransactions') + '\n' +
