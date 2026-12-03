@@ -943,7 +943,7 @@ body.sidebar-collapsed .local-card{justify-content:center;padding:11px 7px}
 .postit-modal-card{width:min(480px,100%);text-align:left}
 .postit-modal-card>.modal-symbol,.postit-modal-card>h2,.postit-modal-card>p{text-align:center}
 .postit-input-label{display:block;margin:18px 0 7px;color:var(--muted);font-size:12px;font-weight:650}
-.postit-modal-card input{width:100%;min-height:42px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface,#fff);color:var(--ink);font:inherit;font-size:13px}
+.postit-modal-card input{width:100%;min-height:42px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--white,#fff);color:var(--ink);font:inherit;font-size:13px}
 .postit-help{margin-top:9px!important;font-size:11px!important;color:var(--muted)!important}
 .split-row{grid-template-columns:minmax(160px,1fr) 135px 30px 26px}
 .split-postit{width:28px;height:30px}
