@@ -368,3 +368,8 @@ html[data-theme="dark"] #view-reports .report-assessment-bottom>p strong,
 html[data-theme="dark"] #view-reports .report-assessment-bottom>p b {
   color:#f0f5f2!important;
 }
+
+html[data-theme="dark"] .postit-dropdown-trigger,html[data-theme="dark"] .postit-multiselect-menu{background:#1b2927!important;color:#e4eeeb!important;border-color:#435751!important}
+html[data-theme="dark"] .postit-search-option{color:#d5e5df!important}
+html[data-theme="dark"] .postit-search-option:hover{background:#263b36!important}
+html[data-theme="dark"] .postit-search-empty{color:#a7b8b2!important}
