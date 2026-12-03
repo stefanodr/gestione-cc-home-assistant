@@ -1,3 +1,11 @@
+## [2.1.51] - 2026-12-03
+
+### Correzioni e miglioramenti
+- La Ricerca avanzata mostra anche la somma di entrate, uscite e saldo netto degli importi effettivi associati ai post-it selezionati, mantenendo separato il riepilogo degli importi dei movimenti.
+
+### Fixes and improvements
+- Advanced Search now also totals income, expenses, and net effective amounts associated with the selected post-it labels, while keeping the transaction-amount summary separate.
+
 ## [2.1.50] - 2026-12-03
 
 ### Correzioni e miglioramenti
