@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '2.1.46';
+  const APP_VERSION = '2.1.47';
   const GNUCASH_ACCOUNT_TYPES = Object.freeze(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','INCOME','EXPENSE','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
   const isGnuCashAccountType = type => GNUCASH_ACCOUNT_TYPES.includes(String(type || '').toUpperCase());
   let appLanguage = window.getAppLanguage?.() === 'en' ? 'en' : 'it';
@@ -821,6 +821,9 @@
     $('#transactionBulkCounterpart')?.addEventListener('change', () => updateTransactionBulkUi());
     $('#applyBulkCounterpart')?.addEventListener('click', applyBulkCounterpartChange);
     $('#addManualTransaction')?.addEventListener('click', openManualTransaction);
+    $('#closePostItTop')?.addEventListener('click', closePostItEditor);
+    $('#cancelPostIt')?.addEventListener('click', closePostItEditor);
+    $('#savePostIt')?.addEventListener('click', savePostItEditor);
     $('#addCurrencyTransfer')?.addEventListener('click', openTransferModal);
     $('#closeTransferModal')?.addEventListener('click', closeTransferModal);
     $('#cancelTransferModal')?.addEventListener('click', closeTransferModal);
@@ -960,6 +963,7 @@
   function searchControls() {
     const get = id => document.getElementById(id);
     const text = get('searchText')?.value.trim().toLocaleLowerCase(appLocale()) || '';
+    const postIt = get('searchPostIt')?.value.trim().toLocaleLowerCase(appLocale()) || '';
     const from = get('searchFrom')?.value || '', to = get('searchTo')?.value || '';
     const min = get('searchMin')?.value === '' ? null : Number(get('searchMin').value);
     const max = get('searchMax')?.value === '' ? null : Number(get('searchMax').value);
@@ -967,7 +971,7 @@
     const accountText = get('searchAccount')?.value.trim() || '';
     const matchedAccount = accountText ? state.accounts.find(a => accountDisplayLabel(a) === accountText || a.path === accountText) : null;
     const account = !accountText ? 'all' : (matchedAccount?.id || '__no_matching_account__');
-    return { text, from, to, min, max, direction, status, account };
+    return { text, postIt, from, to, min, max, direction, status, account };
   }
   function renderSavedFilters() {
     const picker = $('#savedFilterPicker'); if (!picker) return;
@@ -1008,8 +1012,10 @@
       const date = String(tx.date || '');
       const amount = Math.abs(allocation.amount);
       const haystack = [transactionDescription(tx), transactionCausale(tx), tx.payee, tx.memo].join(' ').toLocaleLowerCase(appLocale());
+      const postItHaystack = [tx.postIt, ...(tx.counterpartSplits || []).map(split => split.postIt)].filter(Boolean).join(' ').toLocaleLowerCase(appLocale());
       if (f.from && date < f.from || f.to && date > f.to) return false;
       if (f.text && !haystack.includes(f.text)) return false;
+      if (f.postIt && !postItHaystack.includes(f.postIt)) return false;
       if (!allocation.matches) return false;
       if (f.min !== null && Number.isFinite(f.min) && amount < f.min) return false;
       if (f.max !== null && Number.isFinite(f.max) && amount > f.max) return false;
@@ -1178,7 +1184,7 @@
     $('#exportAdvancedPdf')?.addEventListener('click',exportAdvancedSearchPdf);
     $('#exportAdvancedXlsx')?.addEventListener('click',exportAdvancedSearchXlsx);
     $('#clearAdvancedSearch')?.addEventListener('click',()=>{
-      ['searchFrom','searchTo','searchText','searchMin','searchMax'].forEach(id=>$('#'+id).value='');
+      ['searchFrom','searchTo','searchText','searchPostIt','searchMin','searchMax'].forEach(id=>$('#'+id).value='');
       $('#searchDirection').value='all';$('#searchStatus').value='all';$('#searchAccount').value='';runAdvancedSearch();
     });
     $('#saveAdvancedFilter')?.addEventListener('click',()=>{
@@ -1190,7 +1196,7 @@
     $('#savedFilterPicker')?.addEventListener('change',()=>{
       const f=state.savedFilters.find(x=>x.id===$('#savedFilterPicker').value);if(!f)return;
       const c=f.criteria||{};
-      $('#searchFrom').value=c.from||'';$('#searchTo').value=c.to||'';$('#searchText').value=c.text||'';
+      $('#searchFrom').value=c.from||'';$('#searchTo').value=c.to||'';$('#searchText').value=c.text||'';$('#searchPostIt').value=c.postIt||'';
       $('#searchMin').value=c.min??'';$('#searchMax').value=c.max??'';
       $('#searchDirection').value=c.direction||'all';$('#searchStatus').value=c.status||'all';$('#searchAccount').value=c.account==='all'?'':(accountById(c.account)?accountDisplayLabel(accountById(c.account)):c.account||'');runAdvancedSearch();
     });
@@ -2219,6 +2225,49 @@
     transactionPage = 0;
     navigate('transactions');
   }
+
+  let editingPostItTarget = null;
+  function postItCatalog() {
+    if (!Array.isArray(state.postItLabels)) state.postItLabels = [];
+    const values = new Set(state.postItLabels.map(value => String(value || '').trim()).filter(Boolean));
+    for (const tx of state.transactions || []) {
+      if (tx.postIt) values.add(String(tx.postIt).trim());
+      for (const split of tx.counterpartSplits || []) if (split.postIt) values.add(String(split.postIt).trim());
+    }
+    state.postItLabels = [...values].sort((a,b) => a.localeCompare(b, appLocale(), { sensitivity: 'base' }));
+    return state.postItLabels;
+  }
+  function transactionHasPostIt(tx) {
+    return Boolean(String(tx?.postIt || '').trim() || (tx?.counterpartSplits || []).some(split => String(split?.postIt || '').trim()));
+  }
+  function openPostItEditor(transactionId, scope = 'transaction', splitIndex = null, rowElement = null) {
+    const tx = state.transactions.find(item => String(item.id) === String(transactionId));
+    if (!tx) return;
+    editingPostItTarget = { transactionId: tx.id, scope, splitIndex, rowElement };
+    $('#postItText').value = scope === 'split' ? String(rowElement?.dataset.postIt || tx.counterpartSplits?.[splitIndex]?.postIt || '') : String(tx.postIt || '');
+    $('#postItTargetLabel').textContent = scope === 'split' ? 'Post-it associato esclusivamente a questa riga della ripartizione' : 'Post-it associato all’intera transazione';
+    $('#postItSuggestions').innerHTML = postItCatalog().map(value => '<option value="' + safeText(value) + '"></option>').join('');
+    $('#postItModal').classList.remove('hidden');
+    $('#postItText').focus();
+  }
+  function closePostItEditor() { $('#postItModal').classList.add('hidden'); editingPostItTarget = null; }
+  async function savePostItEditor() {
+    if (!editingPostItTarget) return;
+    const target = editingPostItTarget, tx = state.transactions.find(item => String(item.id) === String(target.transactionId));
+    if (!tx) return;
+    const value = String($('#postItText').value || '').trim().slice(0,120);
+    if (target.scope === 'split') {
+      if (!target.rowElement?.isConnected) { showNotice('Riga non disponibile','Riapri la ripartizione e riprova.'); return; }
+      target.rowElement.dataset.postIt = value;
+      const button = $('.split-postit', target.rowElement);
+      if (button) button.textContent = value ? '▤' : '＋';
+    } else { if (value) tx.postIt = value; else delete tx.postIt; }
+    if (value) postItCatalog();
+    closePostItEditor();
+    if (target.scope === 'split') { await saveState(); return; }
+    if (await saveState()) renderAll();
+  }
+
   function filteredTransactions() {
     const filter = $('#transactionFilter')?.value || 'all';
     const dateFrom = $('#transactionDateFrom')?.value || '';
@@ -2386,22 +2435,25 @@
       const conf = item.status === 'confirmed' ? 1 : (item.confidence || 0.1);
       const confidenceClass = conf >= .8 ? 'high' : conf >= .5 ? 'medium' : 'low';
       const confidenceLabel = item.status === 'confirmed' ? 'Confermata' : conf >= .8 ? 'Alta' : conf >= .5 ? 'Media' : 'Bassa';
-      const actions = isSplit
+      const actions = `<button class="row-action postit-action" data-postit-edit-tx="${safeText(item.id)}">Post-it</button> ` + (isSplit
         ? `<button class="row-action row-action-split" data-split-tx="${safeText(item.id)}">Modifica riparto</button>`
         : item.status === 'confirmed'
           ? `<button class="row-action row-action-review" data-edit-tx="${safeText(item.id)}">Rivedi</button> <button class="row-action row-action-split" data-split-tx="${safeText(item.id)}">Ripartisci</button>`
-          : `<button class="row-action row-action-split" data-split-tx="${safeText(item.id)}">Dividi</button> <button class="row-action row-action-review" data-confirm-tx="${safeText(item.id)}">Conferma</button>`;
+          : `<button class="row-action row-action-split" data-split-tx="${safeText(item.id)}">Dividi</button> <button class="row-action row-action-review" data-confirm-tx="${safeText(item.id)}">Conferma</button>`);
       const attachmentCount = Number(attachmentCounts[item.id] || 0);
       const displayAmount = transactionNativeAmount(item);
       const displayCurrency = transactionCurrencyCode(item);
-      return `<tr><td class="tx-select-cell">${selectionCell}</td><td class="date-cell">${formatDate(item.date)}</td><td class="name-cell"><span class="name-primary"><strong>${primaryLabel}</strong>${safeText(primaryText)}</span>${causaleRow}</td><td class="amount-cell ${displayAmount >= 0 ? 'amount-in' : 'amount-out'}">${currencyFormatter(displayCurrency).format(displayAmount ?? item.amount)}</td><td><span class="name-secondary">${safeText(accountPathAt(accountById(item.bankAccountId), item.date))}</span></td><td>${accountCell}</td><td><span class="confidence ${confidenceClass}">${confidenceLabel}</span></td><td><span class="status-chip ${item.counterpartSplits?.length > 1 ? 'status-confirmed' : item.status === 'confirmed' ? 'status-confirmed' : 'status-pending'}">${item.counterpartSplits?.length > 1 ? 'Suddiviso' : item.status === 'confirmed' ? 'Confermato' : 'Da rivedere'}</span></td><td class="transaction-actions">${actions} <span class="attachment-action-wrap"><button class="row-action" data-attachments-tx="${safeText(item.id)}">Allegati</button><span class="attachment-count-badge ${attachmentCount ? '' : 'hidden'}" aria-label="${attachmentCount} allegati">${attachmentCount}</span></span> <button class="row-action" data-history-tx="${safeText(item.id)}">Storico</button> <button class="row-action row-action-danger" data-delete-tx="${safeText(item.id)}">Elimina</button></td></tr>`;
+      const postItCell = transactionHasPostIt(item) ? `<button class="postit-indicator" type="button" data-postit-view-tx="${safeText(item.id)}" aria-label="Apri post-it del movimento" title="Apri post-it">▤</button>` : '<span class="postit-indicator-empty" aria-hidden="true"></span>';
+       return `<tr><td class="tx-select-cell">${selectionCell}</td><td class="date-cell">${formatDate(item.date)}</td><td class="name-cell"><span class="name-primary"><strong>${primaryLabel}</strong>${safeText(primaryText)}</span>${causaleRow}</td><td class="amount-cell ${displayAmount >= 0 ? 'amount-in' : 'amount-out'}">${currencyFormatter(displayCurrency).format(displayAmount ?? item.amount)}</td><td><span class="name-secondary">${safeText(accountPathAt(accountById(item.bankAccountId), item.date))}</span></td><td>${accountCell}</td><td class="postit-cell">${postItCell}</td><td><span class="confidence ${confidenceClass}">${confidenceLabel}</span></td><td><span class="status-chip ${item.counterpartSplits?.length > 1 ? 'status-confirmed' : item.status === 'confirmed' ? 'status-confirmed' : 'status-pending'}">${item.counterpartSplits?.length > 1 ? 'Suddiviso' : item.status === 'confirmed' ? 'Confermato' : 'Da rivedere'}</span></td><td class="transaction-actions">${actions} <span class="attachment-action-wrap"><button class="row-action" data-attachments-tx="${safeText(item.id)}">Allegati</button><span class="attachment-count-badge ${attachmentCount ? '' : 'hidden'}" aria-label="${attachmentCount} allegati">${attachmentCount}</span></span> <button class="row-action" data-history-tx="${safeText(item.id)}">Storico</button> <button class="row-action row-action-danger" data-delete-tx="${safeText(item.id)}">Elimina</button></td></tr>`;
     }).join('');
     $$('[data-select-tx]', body).forEach(input => input.addEventListener('change', () => {
       if (input.checked) transactionSelection.add(input.dataset.selectTx);
       else transactionSelection.delete(input.dataset.selectTx);
       updateTransactionBulkUi(tx);
     }));
-    $$('[data-confirm-tx]', body).forEach(btn => btn.addEventListener('click', () => confirmTransaction(btn.dataset.confirmTx)));
+    $('[data-postit-edit-tx]', body).forEach(btn => btn.addEventListener('click', () => openPostItEditor(btn.dataset.postitEditTx)));
+    $('[data-postit-view-tx]', body).forEach(btn => btn.addEventListener('click', () => openPostItEditor(btn.dataset.postitViewTx)));
+    $('[data-confirm-tx]', body).forEach(btn => btn.addEventListener('click', () => confirmTransaction(btn.dataset.confirmTx)));
     $$('[data-split-tx]', body).forEach(btn => btn.addEventListener('click', () => openSplitEditor(btn.dataset.splitTx)));
     $$('[data-edit-tx]', body).forEach(btn => btn.addEventListener('click', async () => {
       const item = state.transactions.find(t => t.id === btn.dataset.editTx); if (!item) return;
@@ -2755,7 +2807,8 @@
     const txCurrency = transactionPostingCurrency(tx), txFormatter = currencyFormatter(txCurrency);
     $('#splitSubtitle').textContent = `${formatDate(tx.date)} · ${tx.amount < 0 ? 'suddividi l’uscita' : 'suddividi l’entrata'} di ${txFormatter.format(Math.abs(tx.amount))} tra una o più voci. La somma da assegnare è ${txFormatter.format(-tx.amount)}.`;
     const rows = tx.counterpartSplits?.length ? tx.counterpartSplits : [{ accountId: tx.counterpartAccountId || tx.suggestionId || defaultCounterAccount(tx.amount), value: -tx.amount, memo: tx.memo || '' }];
-    $('#splitRows').innerHTML = rows.map(row => splitRowHtml(row)).join('');
+    $('#splitRows').innerHTML = rows.map((row, index) => splitRowHtml(row, index)).join('');
+    $('.split-row', $('#splitRows')).forEach((row, index) => { row.dataset.postIt = String(rows[index]?.postIt || ''); });
     $('#splitModal').classList.remove('hidden');
     bindSplitRows();
     updateSplitTotals();
@@ -2764,8 +2817,8 @@
     const type = bankAmount < 0 ? 'EXPENSE' : 'INCOME';
     return state.accounts.find(a => a.type === type && a.id !== accountById(state.bankAccountId)?.id)?.id || '';
   }
-  function splitRowHtml(row = {}) {
-    return `<div class="split-row"><input class="split-account-search" type="text" list="accountSearchOptions" value="${row.accountId ? safeText(accountLabel(row.accountId)) : ''}" placeholder="Cerca categoria o conto…" autocomplete="off" aria-label="Cerca categoria o conto di contropartita"><input class="split-amount" type="text" inputmode="decimal" value="${amountInputFormat.format(Number(row.value || 0))}" aria-label="Importo della contropartita"><button class="split-remove" type="button" aria-label="Rimuovi riga">×</button></div>`;
+  function splitRowHtml(row = {}, index = 0) {
+    return `<div class="split-row"><input class="split-account-search" type="text" list="accountSearchOptions" value="${row.accountId ? safeText(accountLabel(row.accountId)) : ''}" placeholder="Cerca categoria o conto…" autocomplete="off" aria-label="Cerca categoria o conto di contropartita"><input class="split-amount" type="text" inputmode="decimal" value="${amountInputFormat.format(Number(row.value || 0))}" aria-label="Importo della contropartita"><button class="split-postit" type="button" aria-label="Post-it della riga" title="Post-it della riga">${row.postIt ? '▤' : '＋'}</button><button class="split-remove" type="button" aria-label="Rimuovi riga">×</button></div>`;
   }
   function bindSplitRows() {
     Array.from($('#splitRows').querySelectorAll('.split-account-search, .split-amount')).forEach(input => input.addEventListener('input', updateSplitTotals));
@@ -2773,6 +2826,7 @@
       input.addEventListener('focus', () => ungroupAmountField(input));
       input.addEventListener('blur', () => groupAmountField(input));
     });
+    Array.from($('#splitRows').querySelectorAll('.split-postit')).forEach(button => button.addEventListener('click', () => { const row = button.closest('.split-row'); const index = $('.split-row', $('#splitRows')).indexOf(row); if (index >= 0 && splitEditingId) openPostItEditor(splitEditingId, 'split', index, row); }));
     Array.from($('#splitRows').querySelectorAll('.split-remove')).forEach(button => button.addEventListener('click', () => { button.closest('.split-row').remove(); updateSplitTotals(); }));
   }
   function updateSplitTotals() {
@@ -2792,7 +2846,7 @@
     });
     $('#saveSplit').disabled = Math.abs(remaining) > .005 || !complete;
   }
-  $('#addSplitRow')?.addEventListener('click', () => { $('#splitRows').insertAdjacentHTML('beforeend', splitRowHtml({ accountId: defaultCounterAccount(state.transactions.find(t => t.id === splitEditingId)?.amount || -1), value: 0 })); bindSplitRows(); updateSplitTotals(); });
+  $('#addSplitRow')?.addEventListener('click', () => { $('#splitRows').insertAdjacentHTML('beforeend', splitRowHtml({ accountId: defaultCounterAccount(state.transactions.find(t => t.id === splitEditingId)?.amount || -1), value: 0 }, $('.split-row', $('#splitRows')).length)); bindSplitRows(); updateSplitTotals(); });
   $('#cancelSplit')?.addEventListener('click', () => $('#splitModal').classList.add('hidden'));
   $('#closeSplitTop')?.addEventListener('click', () => $('#splitModal').classList.add('hidden'));
   $('#saveSplit')?.addEventListener('click', async () => {
@@ -2804,7 +2858,7 @@
       const valueEur = window.GestioneFinancialEngine?.splitAmountInEur({ value, currency, exchangeRateToEur: tx.exchangeRateToEur }, tx);
       return { accountId: account?.id || '', value, currency,
         ...(Number.isFinite(valueEur) ? { valueEur } : {}),
-        ...(Number.isFinite(Number(tx.exchangeRateToEur)) ? { exchangeRateToEur: Number(tx.exchangeRateToEur) } : {}), memo: tx.memo || '' };
+        ...(Number.isFinite(Number(tx.exchangeRateToEur)) ? { exchangeRateToEur: Number(tx.exchangeRateToEur) } : {}), memo: tx.memo || '', ...(row.dataset.postIt ? { postIt: row.dataset.postIt } : {}) };
     });
     if (splits.some(s => !s.accountId || s.accountId === tx.bankAccountId || !Number.isFinite(s.value) || s.value === 0)) { showNotice('Completa le righe', 'Per ogni riga seleziona una categoria dall’elenco e inserisci un importo diverso da zero.'); return; }
     const sum = splits.reduce((total, s) => total + s.value, 0);

@@ -933,3 +933,18 @@ body.sidebar-collapsed .local-card{justify-content:center;padding:11px 7px}
   border-color: #69a79d;
   box-shadow: 0 0 0 3px #e6f3f0;
 }
+
+/* Post-it: indicatore icon-only nel registro e pulsanti per le righe ripartite. */
+.postit-cell{text-align:center;width:34px;min-width:34px}
+.postit-indicator,.split-postit{display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;padding:0;border:1px solid #e6d5a8;border-radius:7px;background:#fff9e9;color:#9a7629;font-size:15px;cursor:pointer}
+.postit-indicator:hover,.split-postit:hover{background:#fff0c8;border-color:#d6b96d}
+.postit-indicator-empty{display:inline-block;width:27px;height:27px}
+.postit-action{color:#98752c!important}
+.postit-modal-card{width:min(480px,100%);text-align:left}
+.postit-modal-card>.modal-symbol,.postit-modal-card>h2,.postit-modal-card>p{text-align:center}
+.postit-input-label{display:block;margin:18px 0 7px;color:var(--muted);font-size:12px;font-weight:650}
+.postit-modal-card input{width:100%;min-height:42px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface,#fff);color:var(--ink);font:inherit;font-size:13px}
+.postit-help{margin-top:9px!important;font-size:11px!important;color:var(--muted)!important}
+.split-row{grid-template-columns:minmax(160px,1fr) 135px 30px 26px}
+.split-postit{width:28px;height:30px}
+@media(max-width:600px){.postit-modal-card{padding:24px 18px}.split-row{grid-template-columns:minmax(110px,1fr) 105px 28px 22px;gap:5px}}

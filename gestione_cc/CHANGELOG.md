@@ -1,3 +1,19 @@
+## 2.1.47
+
+### Italiano
+- Aggiunti post-it personali alle transazioni: nella tabella compare soltanto un'icona discreta, tra Contropartita e Affidabilità, e solo quando esiste un post-it.
+- Aggiunto il pulsante «Post-it» alle azioni di ogni movimento.
+- Consentito associare un post-it all'intera transazione oppure uno indipendente a ciascuna riga della ripartizione.
+- I testi già utilizzati vengono proposti automaticamente e possono essere riutilizzati o sostituiti con nuovi testi.
+- Aggiunto il filtro Post-it nella Ricerca avanzata e nei filtri salvati.
+
+### English
+- Added personal post-it notes to transactions: the table shows only a discreet icon between Counterpart and Confidence when a note exists.
+- Added a dedicated «Post-it» action to each transaction.
+- Added support for a note on the whole transaction or an independent note on each split row.
+- Previously used note texts are suggested automatically and can be reused or replaced with new text.
+- Added a Post-it filter to Advanced Search and saved filters.
+
 ## 2.1.46
 
 ### Italiano
