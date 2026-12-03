@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '2.1.50';
+  const APP_VERSION = '2.1.51';
   const GNUCASH_ACCOUNT_TYPES = Object.freeze(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','INCOME','EXPENSE','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
   const isGnuCashAccountType = type => GNUCASH_ACCOUNT_TYPES.includes(String(type || '').toUpperCase());
   let appLanguage = window.getAppLanguage?.() === 'en' ? 'en' : 'it';
@@ -1059,7 +1059,18 @@
     $('#searchResultCount').textContent = results.length + ' movimenti trovati';
     advancedSearchResults = results;
     const totals = results.reduce((sum, row) => { if (row.allocation.amount >= 0) sum.income += row.allocation.amount; else sum.expense += Math.abs(row.allocation.amount); return sum; }, {income:0,expense:0});
-    $('#searchResultCount').textContent = results.length + ' movimenti trovati · Entrate ' + euro.format(totals.income) + ' · Uscite ' + euro.format(totals.expense) + ' · Netto ' + euro.format(totals.income-totals.expense);
+    const effectiveTotals = results.reduce((sum, row) => {
+      const amount = row.effectiveAmount;
+      if (amount === null || amount === undefined || !Number.isFinite(Number(amount))) return sum;
+      if (Number(amount) >= 0) sum.income += Number(amount); else sum.expense += Math.abs(Number(amount));
+      sum.count++;
+      return sum;
+    }, {income:0,expense:0,count:0});
+    const movementSummary = 'Entrate ' + euro.format(totals.income) + ' · Uscite ' + euro.format(totals.expense) + ' · Netto ' + euro.format(totals.income-totals.expense);
+    const effectiveSummary = effectiveTotals.count
+      ? ' · Importi effettivi: Entrate ' + euro.format(effectiveTotals.income) + ' · Uscite ' + euro.format(effectiveTotals.expense) + ' · Netto ' + euro.format(effectiveTotals.income-effectiveTotals.expense)
+      : '';
+    $('#searchResultCount').textContent = results.length + ' movimenti trovati · ' + movementSummary + effectiveSummary;
     $('#advancedSearchBody').innerHTML = results.slice(0,1000).map(({tx,allocation,effectiveAmount}) => '<tr><td>' + safeText(formatDate(tx.date)) + '</td><td class="name-cell">' + safeText(transactionDescription(tx) || transactionCausale(tx) || 'Movimento') + (allocation.labels.length ? '<small class="name-secondary">Riparto: ' + safeText(allocation.labels.join(' · ')) + '</small>' : '') + '</td><td class="' + (allocation.amount>=0?'amount-in':'amount-out') + '">' + euro.format(allocation.amount) + '</td><td class="' + (effectiveAmount === null ? '' : effectiveAmount>=0?'amount-in':'amount-out') + '">' + (effectiveAmount === null ? '—' : euro.format(effectiveAmount)) + '</td><td>' + safeText(accountLabel(tx.bankAccountId)) + '</td><td>' + safeText(allocation.labels.length ? allocation.labels.join(' · ') : accountLabel(tx.counterpartAccountId)) + '</td><td>' + (tx.status === 'confirmed' ? 'Confermato' : 'Da classificare') + '</td></tr>').join('') || '<tr><td colspan="7" class="empty-inline">Nessun movimento corrisponde ai filtri.</td></tr>';
     if (results.length > 1000) $('#searchResultCount').textContent += ' · mostrati i primi 1.000';
   }
