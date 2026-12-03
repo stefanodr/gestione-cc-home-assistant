@@ -1,3 +1,15 @@
+## 2.1.48
+
+### Italiano
+- Corretto un errore JavaScript nella lista dei movimenti che poteva impedire il caricamento della schermata e attivare erroneamente la modalità «DEMO — DATI FITTIZI».
+- Corretta la selezione dei pulsanti di conferma dei movimenti, evitando l'uso di `forEach` su un elemento HTML singolo o assente.
+- Nessuna modifica o migrazione dei dati esistenti.
+
+### English
+- Fixed a JavaScript error in the transaction list that could prevent the screen from loading and incorrectly activate «DEMO — SAMPLE DATA» mode.
+- Fixed the selection of transaction confirmation buttons, preventing `forEach` from being called on a single or missing HTML element.
+- No changes to existing data and no database migration.
+
 ## 2.1.47
 
 ### Italiano
