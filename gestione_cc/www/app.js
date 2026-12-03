@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '2.1.48';
+  const APP_VERSION = '2.1.49';
   const GNUCASH_ACCOUNT_TYPES = Object.freeze(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','INCOME','EXPENSE','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
   const isGnuCashAccountType = type => GNUCASH_ACCOUNT_TYPES.includes(String(type || '').toUpperCase());
   let appLanguage = window.getAppLanguage?.() === 'en' ? 'en' : 'it';
@@ -824,6 +824,7 @@
     $('#closePostItTop')?.addEventListener('click', closePostItEditor);
     $('#cancelPostIt')?.addEventListener('click', closePostItEditor);
     $('#savePostIt')?.addEventListener('click', savePostItEditor);
+    $('#postItChoice')?.addEventListener('change', updatePostItNewField);
     $('#addCurrencyTransfer')?.addEventListener('click', openTransferModal);
     $('#closeTransferModal')?.addEventListener('click', closeTransferModal);
     $('#cancelTransferModal')?.addEventListener('click', closeTransferModal);
@@ -963,7 +964,7 @@
   function searchControls() {
     const get = id => document.getElementById(id);
     const text = get('searchText')?.value.trim().toLocaleLowerCase(appLocale()) || '';
-    const postIt = get('searchPostIt')?.value.trim().toLocaleLowerCase(appLocale()) || '';
+    const postIts = Array.from(get('searchPostIt')?.selectedOptions || []).map(option => option.value.trim().toLocaleLowerCase(appLocale())).filter(Boolean);
     const from = get('searchFrom')?.value || '', to = get('searchTo')?.value || '';
     const min = get('searchMin')?.value === '' ? null : Number(get('searchMin').value);
     const max = get('searchMax')?.value === '' ? null : Number(get('searchMax').value);
@@ -971,7 +972,7 @@
     const accountText = get('searchAccount')?.value.trim() || '';
     const matchedAccount = accountText ? state.accounts.find(a => accountDisplayLabel(a) === accountText || a.path === accountText) : null;
     const account = !accountText ? 'all' : (matchedAccount?.id || '__no_matching_account__');
-    return { text, postIt, from, to, min, max, direction, status, account };
+    return { text, postIts, from, to, min, max, direction, status, account };
   }
   function renderSavedFilters() {
     const picker = $('#savedFilterPicker'); if (!picker) return;
@@ -1015,7 +1016,7 @@
       const postItHaystack = [tx.postIt, ...(tx.counterpartSplits || []).map(split => split.postIt)].filter(Boolean).join(' ').toLocaleLowerCase(appLocale());
       if (f.from && date < f.from || f.to && date > f.to) return false;
       if (f.text && !haystack.includes(f.text)) return false;
-      if (f.postIt && !postItHaystack.includes(f.postIt)) return false;
+      if (f.postIts.length && !f.postIts.some(note => postItHaystack.includes(note))) return false;
       if (!allocation.matches) return false;
       if (f.min !== null && Number.isFinite(f.min) && amount < f.min) return false;
       if (f.max !== null && Number.isFinite(f.max) && amount > f.max) return false;
@@ -1153,6 +1154,7 @@
       };
       const orderedAccounts = state.accounts.filter(a=>a.type!=='ROOT')
         .sort((a,b)=>categoryOrder(a.path)-categoryOrder(b.path) || a.path.localeCompare(b.path,appLocale(),{sensitivity:'base'}));
+      renderPostItSearchOptions();
       const searchList = $('#searchAdvancedAccountOptions');
       if (searchList) searchList.innerHTML = orderedAccounts.map(a=>'<option value="' + safeText(accountDisplayLabel(a)) + '"></option>').join('');
       if (old && orderedAccounts.some(a=>a.id===old)) account.value=accountDisplayLabel(accountById(old));
@@ -1184,7 +1186,8 @@
     $('#exportAdvancedPdf')?.addEventListener('click',exportAdvancedSearchPdf);
     $('#exportAdvancedXlsx')?.addEventListener('click',exportAdvancedSearchXlsx);
     $('#clearAdvancedSearch')?.addEventListener('click',()=>{
-      ['searchFrom','searchTo','searchText','searchPostIt','searchMin','searchMax'].forEach(id=>$('#'+id).value='');
+      ['searchFrom','searchTo','searchText','searchMin','searchMax'].forEach(id=>$('#'+id).value='');
+      Array.from($('#searchPostIt').options).forEach(option => { option.selected = false; });
       $('#searchDirection').value='all';$('#searchStatus').value='all';$('#searchAccount').value='';runAdvancedSearch();
     });
     $('#saveAdvancedFilter')?.addEventListener('click',()=>{
@@ -1196,7 +1199,7 @@
     $('#savedFilterPicker')?.addEventListener('change',()=>{
       const f=state.savedFilters.find(x=>x.id===$('#savedFilterPicker').value);if(!f)return;
       const c=f.criteria||{};
-      $('#searchFrom').value=c.from||'';$('#searchTo').value=c.to||'';$('#searchText').value=c.text||'';$('#searchPostIt').value=c.postIt||'';
+      $('#searchFrom').value=c.from||'';$('#searchTo').value=c.to||'';$('#searchText').value=c.text||'';renderPostItSearchOptions(c.postIts || (c.postIt ? [c.postIt] : []));
       $('#searchMin').value=c.min??'';$('#searchMax').value=c.max??'';
       $('#searchDirection').value=c.direction||'all';$('#searchStatus').value=c.status||'all';$('#searchAccount').value=c.account==='all'?'':(accountById(c.account)?accountDisplayLabel(accountById(c.account)):c.account||'');runAdvancedSearch();
     });
@@ -2237,6 +2240,14 @@
     state.postItLabels = [...values].sort((a,b) => a.localeCompare(b, appLocale(), { sensitivity: 'base' }));
     return state.postItLabels;
   }
+  function renderPostItSearchOptions(selectedValues = null) {
+    const picker = $('#searchPostIt');
+    if (!picker) return;
+    const selected = selectedValues || Array.from(picker.selectedOptions || []).map(option => option.value);
+    picker.innerHTML = postItCatalog().map(value => '<option value="' + safeText(value) + '">' + safeText(value) + '</option>').join('');
+    const wanted = new Set(selected.map(value => String(value || '').trim()));
+    Array.from(picker.options).forEach(option => { option.selected = wanted.has(option.value); });
+  }
   function transactionHasPostIt(tx) {
     return Boolean(String(tx?.postIt || '').trim() || (tx?.counterpartSplits || []).some(split => String(split?.postIt || '').trim()));
   }
@@ -2248,6 +2259,8 @@
     (tx.counterpartSplits || []).forEach((split, index) => {
       if (String(split.postIt || '').trim()) notes.push('Riga ' + (index + 1) + (split.accountId ? ' · ' + accountLabel(split.accountId) : '') + ': ' + split.postIt.trim());
     });
+    const notice = $('#noticeModal');
+    if (notice) notice.style.zIndex = '20';
     showNotice('Post-it del movimento', notes.join('\\n\\n') || 'Nessun post-it presente.');
   }
   function openPostItEditor(transactionId, scope = 'transaction', splitIndex = null, rowElement = null) {
@@ -2255,18 +2268,30 @@
     if (!tx) return;
     editingPostItTarget = { transactionId: tx.id, scope, splitIndex, rowElement };
     $('#savePostIt').textContent = scope === 'split' ? 'Applica alla riga' : 'Salva post-it';
-    $('#postItText').value = scope === 'split' ? String(rowElement?.dataset.postIt || tx.counterpartSplits?.[splitIndex]?.postIt || '') : String(tx.postIt || '');
+    const current = scope === 'split' ? String(rowElement?.dataset.postIt || tx.counterpartSplits?.[splitIndex]?.postIt || '') : String(tx.postIt || '');
+    const labels = postItCatalog();
+    if (current && !labels.includes(current)) labels.push(current);
+    $('#postItChoice').innerHTML = '<option value="">Nessun post-it</option>' + labels.map(value => '<option value="' + safeText(value) + '">' + safeText(value) + '</option>').join('') + '<option value="__new__">＋ Crea un nuovo post-it…</option>';
+    if (current && labels.includes(current)) $('#postItChoice').value = current;
+    else if (current) { $('#postItChoice').value = '__new__'; $('#postItNewText').value = current; }
+    else { $('#postItChoice').value = ''; $('#postItNewText').value = ''; }
+    updatePostItNewField();
     $('#postItTargetLabel').textContent = scope === 'split' ? 'Post-it associato esclusivamente a questa riga della ripartizione' : 'Post-it associato all’intera transazione';
-    $('#postItSuggestions').innerHTML = postItCatalog().map(value => '<option value="' + safeText(value) + '"></option>').join('');
     $('#postItModal').classList.remove('hidden');
     $('#postItText').focus();
+  }
+  function updatePostItNewField() {
+    const isNew = $('#postItChoice')?.value === '__new__';
+    $('#postItNewText')?.classList.toggle('hidden', !isNew);
+    if (isNew) $('#postItNewText')?.focus();
   }
   function closePostItEditor() { $('#postItModal').classList.add('hidden'); editingPostItTarget = null; }
   async function savePostItEditor() {
     if (!editingPostItTarget) return;
     const target = editingPostItTarget, tx = state.transactions.find(item => String(item.id) === String(target.transactionId));
     if (!tx) return;
-    const value = String($('#postItText').value || '').trim().slice(0,120);
+    const choice = $('#postItChoice').value;
+    const value = String(choice === '__new__' ? $('#postItNewText').value : choice).trim().slice(0,120);
     if (target.scope === 'split') {
       if (!target.rowElement?.isConnected) { showNotice('Riga non disponibile','Riapri la ripartizione e riprova.'); return; }
       target.rowElement.dataset.postIt = value;
@@ -2874,7 +2899,7 @@
     if (splits.some(s => !s.accountId || s.accountId === tx.bankAccountId || !Number.isFinite(s.value) || s.value === 0)) { showNotice('Completa le righe', 'Per ogni riga seleziona una categoria dall’elenco e inserisci un importo diverso da zero.'); return; }
     const sum = splits.reduce((total, s) => total + s.value, 0);
     if (Math.abs(sum + tx.amount) > .005) { const formatter = currencyFormatter(transactionPostingCurrency(tx)); showNotice('Il riparto non quadra', `La somma deve essere ${formatter.format(-tx.amount)}; la differenza è ${formatter.format(-tx.amount - sum)}.`); return; }
-    tx.counterpartSplits = splits; tx.counterpartAccountId = splits.length === 1 ? splits[0].accountId : null; tx.suggestionId = tx.counterpartAccountId; tx.status = 'confirmed'; tx.confidence = 1;
+    tx.counterpartSplits = splits; postItCatalog(); tx.counterpartAccountId = splits.length === 1 ? splits[0].accountId : null; tx.suggestionId = tx.counterpartAccountId; tx.status = 'confirmed'; tx.confidence = 1;
     if (splits.length === 1) { learnRule('payee', tx.payee, splits[0].accountId); learnRule('memo', tx.memo, splits[0].accountId); }
     $('#splitModal').classList.add('hidden'); await saveState(); renderAll();
   });
