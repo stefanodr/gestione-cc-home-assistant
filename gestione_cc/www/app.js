@@ -2245,8 +2245,8 @@
     if (!picker) return;
     const selected = selectedValues || Array.from(picker.selectedOptions || []).map(option => option.value);
     picker.innerHTML = postItCatalog().map(value => '<option value="' + safeText(value) + '">' + safeText(value) + '</option>').join('');
-    const wanted = new Set(selected.map(value => String(value || '').trim()));
-    Array.from(picker.options).forEach(option => { option.selected = wanted.has(option.value); });
+    const wanted = new Set(selected.map(value => String(value || '').trim().toLocaleLowerCase(appLocale())));
+    Array.from(picker.options).forEach(option => { option.selected = wanted.has(option.value.toLocaleLowerCase(appLocale())); });
   }
   function transactionHasPostIt(tx) {
     return Boolean(String(tx?.postIt || '').trim() || (tx?.counterpartSplits || []).some(split => String(split?.postIt || '').trim()));
