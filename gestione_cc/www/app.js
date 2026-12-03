@@ -2278,7 +2278,7 @@
     updatePostItNewField();
     $('#postItTargetLabel').textContent = scope === 'split' ? 'Post-it associato esclusivamente a questa riga della ripartizione' : 'Post-it associato all’intera transazione';
     $('#postItModal').classList.remove('hidden');
-    $('#postItText').focus();
+    $('#postItChoice').focus();
   }
   function updatePostItNewField() {
     const isNew = $('#postItChoice')?.value === '__new__';
