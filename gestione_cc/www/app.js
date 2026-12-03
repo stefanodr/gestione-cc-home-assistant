@@ -2273,7 +2273,7 @@
     const labels = postItCatalog();
     if (current && !labels.includes(current)) labels.push(current);
     $('#postItChoice').innerHTML = '<option value="">Nessun post-it</option>' + labels.map(value => '<option value="' + safeText(value) + '">' + safeText(value) + '</option>').join('') + '<option value="__new__">＋ Crea un nuovo post-it…</option>';
-    if (current && labels.includes(current)) $('#postItChoice').value = current;
+    if (current && labels.includes(current)) { $('#postItChoice').value = current; $('#postItNewText').value = ''; }
     else if (current) { $('#postItChoice').value = '__new__'; $('#postItNewText').value = current; }
     else { $('#postItChoice').value = ''; $('#postItNewText').value = ''; }
     updatePostItNewField();
