@@ -2819,7 +2819,7 @@
     $('#splitSubtitle').textContent = `${formatDate(tx.date)} · ${tx.amount < 0 ? 'suddividi l’uscita' : 'suddividi l’entrata'} di ${txFormatter.format(Math.abs(tx.amount))} tra una o più voci. La somma da assegnare è ${txFormatter.format(-tx.amount)}.`;
     const rows = tx.counterpartSplits?.length ? tx.counterpartSplits : [{ accountId: tx.counterpartAccountId || tx.suggestionId || defaultCounterAccount(tx.amount), value: -tx.amount, memo: tx.memo || '' }];
     $('#splitRows').innerHTML = rows.map((row, index) => splitRowHtml(row, index)).join('');
-    $('.split-row', $('#splitRows')).forEach((row, index) => { row.dataset.postIt = String(rows[index]?.postIt || ''); });
+    $( '.split-row', $('#splitRows')).forEach((row, index) => { row.dataset.postIt = String(rows[index]?.postIt || ''); });
     $('#splitModal').classList.remove('hidden');
     bindSplitRows();
     updateSplitTotals();
@@ -2837,12 +2837,12 @@
       input.addEventListener('focus', () => ungroupAmountField(input));
       input.addEventListener('blur', () => groupAmountField(input));
     });
-    Array.from($('#splitRows').querySelectorAll('.split-postit')).forEach(button => button.addEventListener('click', () => { const row = button.closest('.split-row'); const index = $('.split-row', $('#splitRows')).indexOf(row); if (index >= 0 && splitEditingId) openPostItEditor(splitEditingId, 'split', index, row); }));
+    Array.from($('#splitRows').querySelectorAll('.split-postit')).forEach(button => button.addEventListener('click', () => { const row = button.closest('.split-row'); const index = $( '.split-row', $('#splitRows')).indexOf(row); if (index >= 0 && splitEditingId) openPostItEditor(splitEditingId, 'split', index, row); }));
     Array.from($('#splitRows').querySelectorAll('.split-remove')).forEach(button => button.addEventListener('click', () => { button.closest('.split-row').remove(); updateSplitTotals(); }));
   }
   function updateSplitTotals() {
     const tx = state.transactions.find(t => t.id === splitEditingId); if (!tx) return;
-    const rows = $$('.split-row', $('#splitRows'));
+    const rows = $$( '.split-row', $('#splitRows'));
     const amounts = rows.map(row => parseAmount($('.split-amount', row).value));
     const total = amounts.reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0);
     const formatter = currencyFormatter(transactionCurrencyCode(tx));
@@ -2857,12 +2857,12 @@
     });
     $('#saveSplit').disabled = Math.abs(remaining) > .005 || !complete;
   }
-  $('#addSplitRow')?.addEventListener('click', () => { $('#splitRows').insertAdjacentHTML('beforeend', splitRowHtml({ accountId: defaultCounterAccount(state.transactions.find(t => t.id === splitEditingId)?.amount || -1), value: 0 }, $('.split-row', $('#splitRows')).length)); bindSplitRows(); updateSplitTotals(); });
+  $('#addSplitRow')?.addEventListener('click', () => { $('#splitRows').insertAdjacentHTML('beforeend', splitRowHtml({ accountId: defaultCounterAccount(state.transactions.find(t => t.id === splitEditingId)?.amount || -1), value: 0 }, $( '.split-row', $('#splitRows')).length)); bindSplitRows(); updateSplitTotals(); });
   $('#cancelSplit')?.addEventListener('click', () => $('#splitModal').classList.add('hidden'));
   $('#closeSplitTop')?.addEventListener('click', () => $('#splitModal').classList.add('hidden'));
   $('#saveSplit')?.addEventListener('click', async () => {
     const tx = state.transactions.find(t => t.id === splitEditingId); if (!tx) return;
-    const splits = $$('.split-row', $('#splitRows')).map(row => {
+    const splits = $$( '.split-row', $('#splitRows')).map(row => {
       const selectedPath = $('.split-account-search', row).value.trim();
       const account = state.accounts.find(a => normalize(a.path) === normalize(selectedPath));
       const value = parseAmount($('.split-amount', row).value), currency = transactionPostingCurrency(tx);
