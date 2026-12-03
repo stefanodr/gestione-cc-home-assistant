@@ -948,3 +948,7 @@ body.sidebar-collapsed .local-card{justify-content:center;padding:11px 7px}
 .split-row{grid-template-columns:minmax(160px,1fr) 135px 30px 26px}
 .split-postit{width:28px;height:30px}
 @media(max-width:600px){.postit-modal-card{padding:24px 18px}.split-row{grid-template-columns:minmax(110px,1fr) 105px 28px 22px;gap:5px}}
+
+.postit-modal-card select,.postit-modal-card input{width:100%;min-height:42px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--white,#fff);color:var(--ink);font:inherit;font-size:13px}
+#searchPostIt{min-width:220px;min-height:94px;padding:8px;border:1px solid #dce5e2;border-radius:7px;background:white;color:#344945;font-size:11px}
+#searchPostIt option{padding:5px}
