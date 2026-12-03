@@ -1045,10 +1045,10 @@
       const date = String(tx.date || '');
       const amount = Math.abs(allocation.amount);
       const haystack = [transactionDescription(tx), transactionCausale(tx), tx.payee, tx.memo].join(' ').toLocaleLowerCase(appLocale());
-      const postItHaystack = [tx.postIt, ...(tx.counterpartSplits || []).map(split => split.postIt)].filter(Boolean).join(' ').toLocaleLowerCase(appLocale());
+      const postItHaystack = [tx.postIt, ...(tx.counterpartSplits || []).map(split => split.postIt)].filter(Boolean).map(note => String(note).trim().toLocaleLowerCase(appLocale()));
       if (f.from && date < f.from || f.to && date > f.to) return false;
       if (f.text && !haystack.includes(f.text)) return false;
-      if (f.postIts.length && !f.postIts.some(note => postItHaystack.includes(note))) return false;
+      if (f.postIts.length && !f.postIts.some(note => postItHaystack.includes(String(note).trim().toLocaleLowerCase(appLocale())))) return false;
       if (!allocation.matches) return false;
       if (f.min !== null && Number.isFinite(f.min) && amount < f.min) return false;
       if (f.max !== null && Number.isFinite(f.max) && amount > f.max) return false;
