@@ -2240,10 +2240,21 @@
   function transactionHasPostIt(tx) {
     return Boolean(String(tx?.postIt || '').trim() || (tx?.counterpartSplits || []).some(split => String(split?.postIt || '').trim()));
   }
+  function openPostItViewer(transactionId) {
+    const tx = state.transactions.find(item => String(item.id) === String(transactionId));
+    if (!tx) return;
+    const notes = [];
+    if (String(tx.postIt || '').trim()) notes.push('Transazione: ' + tx.postIt.trim());
+    (tx.counterpartSplits || []).forEach((split, index) => {
+      if (String(split.postIt || '').trim()) notes.push('Riga ' + (index + 1) + (split.accountId ? ' · ' + accountLabel(split.accountId) : '') + ': ' + split.postIt.trim());
+    });
+    showNotice('Post-it del movimento', notes.join('\\n\\n') || 'Nessun post-it presente.');
+  }
   function openPostItEditor(transactionId, scope = 'transaction', splitIndex = null, rowElement = null) {
     const tx = state.transactions.find(item => String(item.id) === String(transactionId));
     if (!tx) return;
     editingPostItTarget = { transactionId: tx.id, scope, splitIndex, rowElement };
+    $('#savePostIt').textContent = scope === 'split' ? 'Applica alla riga' : 'Salva post-it';
     $('#postItText').value = scope === 'split' ? String(rowElement?.dataset.postIt || tx.counterpartSplits?.[splitIndex]?.postIt || '') : String(tx.postIt || '');
     $('#postItTargetLabel').textContent = scope === 'split' ? 'Post-it associato esclusivamente a questa riga della ripartizione' : 'Post-it associato all’intera transazione';
     $('#postItSuggestions').innerHTML = postItCatalog().map(value => '<option value="' + safeText(value) + '"></option>').join('');
@@ -2264,7 +2275,7 @@
     } else { if (value) tx.postIt = value; else delete tx.postIt; }
     if (value) postItCatalog();
     closePostItEditor();
-    if (target.scope === 'split') { await saveState(); return; }
+    if (target.scope === 'split') return; // La riga è una bozza: viene salvata insieme al riparto.
     if (await saveState()) renderAll();
   }
 
@@ -2452,7 +2463,7 @@
       updateTransactionBulkUi(tx);
     }));
     $('[data-postit-edit-tx]', body).forEach(btn => btn.addEventListener('click', () => openPostItEditor(btn.dataset.postitEditTx)));
-    $('[data-postit-view-tx]', body).forEach(btn => btn.addEventListener('click', () => openPostItEditor(btn.dataset.postitViewTx)));
+    $('[data-postit-view-tx]', body).forEach(btn => btn.addEventListener('click', () => openPostItViewer(btn.dataset.postitViewTx)));
     $('[data-confirm-tx]', body).forEach(btn => btn.addEventListener('click', () => confirmTransaction(btn.dataset.confirmTx)));
     $$('[data-split-tx]', body).forEach(btn => btn.addEventListener('click', () => openSplitEditor(btn.dataset.splitTx)));
     $$('[data-edit-tx]', body).forEach(btn => btn.addEventListener('click', async () => {
