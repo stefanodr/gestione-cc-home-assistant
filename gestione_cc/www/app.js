@@ -825,6 +825,18 @@
     $('#cancelPostIt')?.addEventListener('click', closePostItEditor);
     $('#savePostIt')?.addEventListener('click', savePostItEditor);
     $('#postItChoice')?.addEventListener('change', updatePostItNewField);
+    $('#searchPostItToggle')?.addEventListener('click', () => {
+      const menu = $('#searchPostItMenu'), opening = menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !opening);
+      $('#searchPostItToggle').setAttribute('aria-expanded', String(opening));
+    });
+    $('#searchPostItMenu')?.addEventListener('change', updatePostItSearchLabel);
+    document.addEventListener('click', event => {
+      if (!event.target.closest('#searchPostItPicker')) {
+        $('#searchPostItMenu')?.classList.add('hidden');
+        $('#searchPostItToggle')?.setAttribute('aria-expanded', 'false');
+      }
+    });
     $('#addCurrencyTransfer')?.addEventListener('click', openTransferModal);
     $('#closeTransferModal')?.addEventListener('click', closeTransferModal);
     $('#cancelTransferModal')?.addEventListener('click', closeTransferModal);
@@ -964,7 +976,7 @@
   function searchControls() {
     const get = id => document.getElementById(id);
     const text = get('searchText')?.value.trim().toLocaleLowerCase(appLocale()) || '';
-    const postIts = Array.from(get('searchPostIt')?.selectedOptions || []).map(option => option.value.trim().toLocaleLowerCase(appLocale())).filter(Boolean);
+    const postIts = $('[data-search-postit]:checked', $('#searchPostItMenu')).map(option => option.value.trim().toLocaleLowerCase(appLocale())).filter(Boolean);
     const from = get('searchFrom')?.value || '', to = get('searchTo')?.value || '';
     const min = get('searchMin')?.value === '' ? null : Number(get('searchMin').value);
     const max = get('searchMax')?.value === '' ? null : Number(get('searchMax').value);
@@ -1187,7 +1199,7 @@
     $('#exportAdvancedXlsx')?.addEventListener('click',exportAdvancedSearchXlsx);
     $('#clearAdvancedSearch')?.addEventListener('click',()=>{
       ['searchFrom','searchTo','searchText','searchMin','searchMax'].forEach(id=>$('#'+id).value='');
-      Array.from($('#searchPostIt').options).forEach(option => { option.selected = false; });
+      renderPostItSearchOptions([]);
       $('#searchDirection').value='all';$('#searchStatus').value='all';$('#searchAccount').value='';runAdvancedSearch();
     });
     $('#saveAdvancedFilter')?.addEventListener('click',()=>{
@@ -2241,12 +2253,19 @@
     return state.postItLabels;
   }
   function renderPostItSearchOptions(selectedValues = null) {
-    const picker = $('#searchPostIt');
+    const picker = $('#searchPostItMenu');
     if (!picker) return;
-    const selected = selectedValues || Array.from(picker.selectedOptions || []).map(option => option.value);
-    picker.innerHTML = postItCatalog().map(value => '<option value="' + safeText(value) + '">' + safeText(value) + '</option>').join('');
+    const selected = selectedValues || $('[data-search-postit]:checked', picker).map(option => option.value);
+    picker.innerHTML = postItCatalog().map(value => '<label class="postit-search-option"><input type="checkbox" data-search-postit value="' + safeText(value) + '"><span>' + safeText(value) + '</span></label>').join('') || '<span class="postit-search-empty">Nessun post-it ancora inserito</span>';
     const wanted = new Set(selected.map(value => String(value || '').trim().toLocaleLowerCase(appLocale())));
-    Array.from(picker.options).forEach(option => { option.selected = wanted.has(option.value.toLocaleLowerCase(appLocale())); });
+    $('[data-search-postit]', picker).forEach(option => { option.checked = wanted.has(option.value.toLocaleLowerCase(appLocale())); });
+    updatePostItSearchLabel();
+  }
+  function updatePostItSearchLabel() {
+    const selected = $('[data-search-postit]:checked', $('#searchPostItMenu')).map(option => option.value);
+    const toggle = $('#searchPostItToggle');
+    if (!toggle) return;
+    toggle.textContent = selected.length === 0 ? 'Seleziona post-it' : selected.length === 1 ? selected[0] : selected.length + ' post-it selezionati';
   }
   function transactionHasPostIt(tx) {
     return Boolean(String(tx?.postIt || '').trim() || (tx?.counterpartSplits || []).some(split => String(split?.postIt || '').trim()));
