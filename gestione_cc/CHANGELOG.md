@@ -1,3 +1,31 @@
+## 2.1.50
+
+### Italiano
+- La Ricerca avanzata mostra separatamente l'importo dell'intero movimento e l'importo effettivo associato ai post-it selezionati.
+- Per i post-it sulle singole righe di riparto, l'importo effettivo somma soltanto le righe corrispondenti; per un post-it sull'intero movimento mostra il totale del movimento.
+- Ripristinato l'allineamento del changelog incluso nella cartella dell'add-on, così da rendere visibili anche le note delle versioni precedenti.
+
+### English
+- Advanced Search now displays the full transaction amount separately from the effective amount associated with the selected post-it labels.
+- For post-it labels on individual split rows, the effective amount includes only matching rows; a transaction-level post-it uses the full transaction amount.
+- Synchronized the add-on's bundled changelog so release notes, including previous version notes, are available with the add-on.
+
+## 2.1.49
+
+### Italiano
+- Nei riparti, la visualizzazione dei post-it resta sopra la finestra del riparto e non obbliga a chiuderla.
+- Corretto il salvataggio dei post-it delle singole righe: le note vengono incluse nel riparto e nel catalogo riutilizzabile al momento del salvataggio.
+- Sostituito il campo libero dei post-it con un menu a tendina; è possibile scegliere una nota esistente oppure crearne una nuova.
+- La Ricerca avanzata consente di selezionare più post-it dal menu e trova i movimenti che contengono almeno uno dei valori selezionati.
+- I filtri salvati mantengono la selezione multipla dei post-it e restano compatibili con i filtri precedenti.
+
+### English
+- Post-it viewing now stays above the split editor without requiring it to be closed.
+- Fixed saving notes on individual split rows and adding them to the reusable catalog when the split is saved.
+- Replaced free-text post-it entry with a dropdown supporting existing labels and creation of new ones.
+- Advanced Search supports selecting multiple post-it labels and matches transactions containing at least one selected value.
+- Saved filters retain multiple post-it selections and remain compatible with older filters.
+
 ## 2.1.48
 
 ### Italiano
