@@ -25,8 +25,8 @@ class ThemePreferenceTest(unittest.TestCase):
         mobile = (WWW / "mobile.html").read_text(encoding="utf-8")
         for html in (desktop, mobile):
             self.assertIn('id="themeToggle"', html)
-            self.assertIn('theme.css?v=2.1.44', html)
-            self.assertIn('theme.js?v=2.1.44', html)
+            self.assertIn('theme.css?v=2.1.47', html)
+            self.assertIn('theme.js?v=2.1.47', html)
 
     def test_theme_layer_keeps_light_as_default_and_defines_dark_palette(self):
         css = (WWW / "theme.css").read_text(encoding="utf-8")
