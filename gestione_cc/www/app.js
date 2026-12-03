@@ -2258,7 +2258,7 @@
     const selected = selectedValues || $$('[data-search-postit]:checked', picker).map(option => option.value);
     picker.innerHTML = postItCatalog().map(value => '<label class="postit-search-option"><input type="checkbox" data-search-postit value="' + safeText(value) + '"><span>' + safeText(value) + '</span></label>').join('') || '<span class="postit-search-empty">Nessun post-it ancora inserito</span>';
     const wanted = new Set(selected.map(value => String(value || '').trim().toLocaleLowerCase(appLocale())));
-    $('[data-search-postit]', picker).forEach(option => { option.checked = wanted.has(option.value.toLocaleLowerCase(appLocale())); });
+    $$('[data-search-postit]', picker).forEach(option => { option.checked = wanted.has(option.value.toLocaleLowerCase(appLocale())); });
     updatePostItSearchLabel();
   }
   function updatePostItSearchLabel() {
