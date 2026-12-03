@@ -1,3 +1,15 @@
+## [2.1.50] - 2026-12-03
+
+### Correzioni e miglioramenti
+- La Ricerca avanzata mostra separatamente l'importo dell'intero movimento e l'importo effettivo associato ai post-it selezionati.
+- Per i post-it sulle singole righe di riparto, l'importo effettivo somma soltanto le righe corrispondenti; per un post-it sull'intero movimento mostra il totale del movimento.
+- Ripristinato l'allineamento del changelog incluso nella cartella dell'add-on, così da rendere visibili anche le note delle versioni precedenti.
+
+### Fixes and improvements
+- Advanced Search now displays the full transaction amount separately from the effective amount associated with the selected post-it labels.
+- For post-it labels on individual split rows, the effective amount includes only matching rows; a transaction-level post-it uses the full transaction amount.
+- Synchronized the add-on's bundled changelog so release notes, including previous version notes, are available with the add-on.
+
 ## [2.1.49] - 2026-12-03
 
 ### Correzioni e miglioramenti
