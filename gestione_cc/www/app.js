@@ -2462,8 +2462,8 @@
       else transactionSelection.delete(input.dataset.selectTx);
       updateTransactionBulkUi(tx);
     }));
-    $('[data-postit-edit-tx]', body).forEach(btn => btn.addEventListener('click', () => openPostItEditor(btn.dataset.postitEditTx)));
-    $('[data-postit-view-tx]', body).forEach(btn => btn.addEventListener('click', () => openPostItViewer(btn.dataset.postitViewTx)));
+    Array.from(body.querySelectorAll('[data-postit-edit-tx]')).forEach(btn => btn.addEventListener('click', () => openPostItEditor(btn.dataset.postitEditTx)));
+    Array.from(body.querySelectorAll('[data-postit-view-tx]')).forEach(btn => btn.addEventListener('click', () => openPostItViewer(btn.dataset.postitViewTx)));
     $('[data-confirm-tx]', body).forEach(btn => btn.addEventListener('click', () => confirmTransaction(btn.dataset.confirmTx)));
     $$('[data-split-tx]', body).forEach(btn => btn.addEventListener('click', () => openSplitEditor(btn.dataset.splitTx)));
     $$('[data-edit-tx]', body).forEach(btn => btn.addEventListener('click', async () => {
@@ -2819,7 +2819,7 @@
     $('#splitSubtitle').textContent = `${formatDate(tx.date)} · ${tx.amount < 0 ? 'suddividi l’uscita' : 'suddividi l’entrata'} di ${txFormatter.format(Math.abs(tx.amount))} tra una o più voci. La somma da assegnare è ${txFormatter.format(-tx.amount)}.`;
     const rows = tx.counterpartSplits?.length ? tx.counterpartSplits : [{ accountId: tx.counterpartAccountId || tx.suggestionId || defaultCounterAccount(tx.amount), value: -tx.amount, memo: tx.memo || '' }];
     $('#splitRows').innerHTML = rows.map((row, index) => splitRowHtml(row, index)).join('');
-    $( '.split-row', $('#splitRows')).forEach((row, index) => { row.dataset.postIt = String(rows[index]?.postIt || ''); });
+    Array.from($('#splitRows').querySelectorAll('.split-row')).forEach((row, index) => { row.dataset.postIt = String(rows[index]?.postIt || ''); });
     $('#splitModal').classList.remove('hidden');
     bindSplitRows();
     updateSplitTotals();
@@ -2837,7 +2837,7 @@
       input.addEventListener('focus', () => ungroupAmountField(input));
       input.addEventListener('blur', () => groupAmountField(input));
     });
-    Array.from($('#splitRows').querySelectorAll('.split-postit')).forEach(button => button.addEventListener('click', () => { const row = button.closest('.split-row'); const index = $( '.split-row', $('#splitRows')).indexOf(row); if (index >= 0 && splitEditingId) openPostItEditor(splitEditingId, 'split', index, row); }));
+    Array.from($('#splitRows').querySelectorAll('.split-postit')).forEach(button => button.addEventListener('click', () => { const row = button.closest('.split-row'); const index = Array.from($('#splitRows').querySelectorAll('.split-row')).indexOf(row); if (index >= 0 && splitEditingId) openPostItEditor(splitEditingId, 'split', index, row); }));
     Array.from($('#splitRows').querySelectorAll('.split-remove')).forEach(button => button.addEventListener('click', () => { button.closest('.split-row').remove(); updateSplitTotals(); }));
   }
   function updateSplitTotals() {
@@ -2857,7 +2857,7 @@
     });
     $('#saveSplit').disabled = Math.abs(remaining) > .005 || !complete;
   }
-  $('#addSplitRow')?.addEventListener('click', () => { $('#splitRows').insertAdjacentHTML('beforeend', splitRowHtml({ accountId: defaultCounterAccount(state.transactions.find(t => t.id === splitEditingId)?.amount || -1), value: 0 }, $( '.split-row', $('#splitRows')).length)); bindSplitRows(); updateSplitTotals(); });
+  $('#addSplitRow')?.addEventListener('click', () => { $('#splitRows').insertAdjacentHTML('beforeend', splitRowHtml({ accountId: defaultCounterAccount(state.transactions.find(t => t.id === splitEditingId)?.amount || -1), value: 0 }, Array.from($('#splitRows').querySelectorAll('.split-row')).length)); bindSplitRows(); updateSplitTotals(); });
   $('#cancelSplit')?.addEventListener('click', () => $('#splitModal').classList.add('hidden'));
   $('#closeSplitTop')?.addEventListener('click', () => $('#splitModal').classList.add('hidden'));
   $('#saveSplit')?.addEventListener('click', async () => {
