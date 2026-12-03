@@ -23,10 +23,12 @@ class ThemePreferenceTest(unittest.TestCase):
     def test_both_interfaces_load_shared_theme_assets_and_control(self):
         desktop = (WWW / "index.html").read_text(encoding="utf-8")
         mobile = (WWW / "mobile.html").read_text(encoding="utf-8")
+        app = (WWW / "app.js").read_text(encoding="utf-8")
+        app_version = app.split("const APP_VERSION = '", 1)[1].split("'", 1)[0]
         for html in (desktop, mobile):
             self.assertIn('id="themeToggle"', html)
-            self.assertIn('theme.css?v=2.1.49', html)
-            self.assertIn('theme.js?v=2.1.49', html)
+            self.assertIn(f'theme.css?v={app_version}', html)
+            self.assertIn(f'theme.js?v={app_version}', html)
 
     def test_theme_layer_keeps_light_as_default_and_defines_dark_palette(self):
         css = (WWW / "theme.css").read_text(encoding="utf-8")
