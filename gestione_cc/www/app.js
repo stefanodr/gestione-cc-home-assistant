@@ -2267,6 +2267,7 @@
     const tx = state.transactions.find(item => String(item.id) === String(transactionId));
     if (!tx) return;
     editingPostItTarget = { transactionId: tx.id, scope, splitIndex, rowElement };
+    $('#postItModal').style.zIndex = '20';
     $('#savePostIt').textContent = scope === 'split' ? 'Applica alla riga' : 'Salva post-it';
     const current = scope === 'split' ? String(rowElement?.dataset.postIt || tx.counterpartSplits?.[splitIndex]?.postIt || '') : String(tx.postIt || '');
     const labels = postItCatalog();
