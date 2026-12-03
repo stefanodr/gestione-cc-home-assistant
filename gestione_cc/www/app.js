@@ -2464,7 +2464,7 @@
     }));
     Array.from(body.querySelectorAll('[data-postit-edit-tx]')).forEach(btn => btn.addEventListener('click', () => openPostItEditor(btn.dataset.postitEditTx)));
     Array.from(body.querySelectorAll('[data-postit-view-tx]')).forEach(btn => btn.addEventListener('click', () => openPostItViewer(btn.dataset.postitViewTx)));
-    $('[data-confirm-tx]', body).forEach(btn => btn.addEventListener('click', () => confirmTransaction(btn.dataset.confirmTx)));
+    $$('[data-confirm-tx]', body).forEach(btn => btn.addEventListener('click', () => confirmTransaction(btn.dataset.confirmTx)));
     $$('[data-split-tx]', body).forEach(btn => btn.addEventListener('click', () => openSplitEditor(btn.dataset.splitTx)));
     $$('[data-edit-tx]', body).forEach(btn => btn.addEventListener('click', async () => {
       const item = state.transactions.find(t => t.id === btn.dataset.editTx); if (!item) return;
