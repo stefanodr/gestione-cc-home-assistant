@@ -976,7 +976,7 @@
   function searchControls() {
     const get = id => document.getElementById(id);
     const text = get('searchText')?.value.trim().toLocaleLowerCase(appLocale()) || '';
-    const postIts = $('[data-search-postit]:checked', $('#searchPostItMenu')).map(option => option.value.trim().toLocaleLowerCase(appLocale())).filter(Boolean);
+    const postIts = $$('[data-search-postit]:checked', $('#searchPostItMenu')).map(option => option.value.trim().toLocaleLowerCase(appLocale())).filter(Boolean);
     const from = get('searchFrom')?.value || '', to = get('searchTo')?.value || '';
     const min = get('searchMin')?.value === '' ? null : Number(get('searchMin').value);
     const max = get('searchMax')?.value === '' ? null : Number(get('searchMax').value);
@@ -2255,14 +2255,14 @@
   function renderPostItSearchOptions(selectedValues = null) {
     const picker = $('#searchPostItMenu');
     if (!picker) return;
-    const selected = selectedValues || $('[data-search-postit]:checked', picker).map(option => option.value);
+    const selected = selectedValues || $$('[data-search-postit]:checked', picker).map(option => option.value);
     picker.innerHTML = postItCatalog().map(value => '<label class="postit-search-option"><input type="checkbox" data-search-postit value="' + safeText(value) + '"><span>' + safeText(value) + '</span></label>').join('') || '<span class="postit-search-empty">Nessun post-it ancora inserito</span>';
     const wanted = new Set(selected.map(value => String(value || '').trim().toLocaleLowerCase(appLocale())));
     $('[data-search-postit]', picker).forEach(option => { option.checked = wanted.has(option.value.toLocaleLowerCase(appLocale())); });
     updatePostItSearchLabel();
   }
   function updatePostItSearchLabel() {
-    const selected = $('[data-search-postit]:checked', $('#searchPostItMenu')).map(option => option.value);
+    const selected = $$('[data-search-postit]:checked', $('#searchPostItMenu')).map(option => option.value);
     const toggle = $('#searchPostItToggle');
     if (!toggle) return;
     toggle.textContent = selected.length === 0 ? 'Seleziona post-it' : selected.length === 1 ? selected[0] : selected.length + ' post-it selezionati';
