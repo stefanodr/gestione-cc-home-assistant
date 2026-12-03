@@ -2033,7 +2033,7 @@
     if (!state) return;
     try {
       renderAccountFilters();
-      renderOverview(); renderTransactions(); renderReports(); setupFinanceViews(); renderAccounts(); renderRules(); renderSettings();
+      renderOverview(); renderTransactions(); renderReports(); setupFinanceViews(); renderPostItSearchOptions(); renderAccounts(); renderRules(); renderSettings();
       const pendingCount = pendingTransactions().length;
       $('#pendingNavCount').textContent = String(pendingCount);
       $('#pendingNavCount').classList.toggle('hidden', pendingCount === 0);
