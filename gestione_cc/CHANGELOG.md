@@ -1,3 +1,15 @@
+## [2.1.52] - 2026-12-06
+
+### Correzioni e miglioramenti
+- Nel registro Movimenti, il conteggio degli allegati è ora mostrato in un badge colorato e compatto, centrato nello spazio tra i pulsanti Allegati e Storico.
+- Migliorato l'allineamento e la spaziatura delle azioni della riga.
+- Aggiornati gli stili del badge anche per il tema scuro e incrementata la versione/cache del foglio tema.
+
+### Fixes and improvements
+- In the Transactions register, the attachment count is now displayed in a compact colored badge, centered between the Attachments and History buttons.
+- Improved row-action alignment and spacing.
+- Updated badge styling for dark mode and bumped the theme stylesheet/cache version.
+
 ## [2.1.51] - 2026-12-03
 
 ### Correzioni e miglioramenti
