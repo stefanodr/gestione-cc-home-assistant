@@ -373,3 +373,7 @@ html[data-theme="dark"] .postit-dropdown-trigger,html[data-theme="dark"] .postit
 html[data-theme="dark"] .postit-search-option{color:#d5e5df!important}
 html[data-theme="dark"] .postit-search-option:hover{background:#263b36!important}
 html[data-theme="dark"] .postit-search-empty{color:#a7b8b2!important}
+
+
+/* Badge allegati: contrasto dedicato anche con tema scuro attivo. */
+html[data-theme="dark"] .attachment-count-badge{background:#d56b5b!important;color:#fff!important;border:1px solid #f08a78!important;box-shadow:0 1px 4px rgba(0,0,0,.35)}

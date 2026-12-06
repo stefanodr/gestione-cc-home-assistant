@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '2.1.51';
+  const APP_VERSION = '2.1.52';
   const GNUCASH_ACCOUNT_TYPES = Object.freeze(['ASSET','BANK','CASH','CREDIT','LIABILITY','EQUITY','INCOME','EXPENSE','STOCK','MUTUAL','CURRENCY','RECEIVABLE','PAYABLE','TRADING','CREDITLINE']);
   const isGnuCashAccountType = type => GNUCASH_ACCOUNT_TYPES.includes(String(type || '').toUpperCase());
   let appLanguage = window.getAppLanguage?.() === 'en' ? 'en' : 'it';
@@ -2481,8 +2481,12 @@
       if (!body) return;
       body.querySelectorAll('[data-attachments-tx]').forEach(button => {
         const count = Number(attachmentCounts[button.dataset.attachmentsTx] || 0);
-        let badge = button.parentElement.querySelector('.attachment-count-badge');
-        if (!badge) { badge = document.createElement('span'); badge.className = 'attachment-count-badge'; button.parentElement.appendChild(badge); }
+        let badge = button.nextElementSibling;
+        if (!badge?.classList.contains('attachment-count-badge')) {
+          badge = document.createElement('span');
+          badge.className = 'attachment-count-badge';
+          button.insertAdjacentElement('afterend', badge);
+        }
         badge.textContent = String(count);
         badge.classList.toggle('hidden', count === 0);
         badge.setAttribute('aria-label', count + ' allegati');
@@ -2531,7 +2535,7 @@
       const displayAmount = transactionNativeAmount(item);
       const displayCurrency = transactionCurrencyCode(item);
       const postItCell = transactionHasPostIt(item) ? `<button class="postit-indicator" type="button" data-postit-view-tx="${safeText(item.id)}" aria-label="Apri post-it del movimento" title="Apri post-it">▤</button>` : '<span class="postit-indicator-empty" aria-hidden="true"></span>';
-       return `<tr><td class="tx-select-cell">${selectionCell}</td><td class="date-cell">${formatDate(item.date)}</td><td class="name-cell"><span class="name-primary"><strong>${primaryLabel}</strong>${safeText(primaryText)}</span>${causaleRow}</td><td class="amount-cell ${displayAmount >= 0 ? 'amount-in' : 'amount-out'}">${currencyFormatter(displayCurrency).format(displayAmount ?? item.amount)}</td><td><span class="name-secondary">${safeText(accountPathAt(accountById(item.bankAccountId), item.date))}</span></td><td>${accountCell}</td><td class="postit-cell">${postItCell}</td><td><span class="confidence ${confidenceClass}">${confidenceLabel}</span></td><td><span class="status-chip ${item.counterpartSplits?.length > 1 ? 'status-confirmed' : item.status === 'confirmed' ? 'status-confirmed' : 'status-pending'}">${item.counterpartSplits?.length > 1 ? 'Suddiviso' : item.status === 'confirmed' ? 'Confermato' : 'Da rivedere'}</span></td><td class="transaction-actions">${actions} <span class="attachment-action-wrap"><button class="row-action" data-attachments-tx="${safeText(item.id)}">Allegati</button><span class="attachment-count-badge ${attachmentCount ? '' : 'hidden'}" aria-label="${attachmentCount} allegati">${attachmentCount}</span></span> <button class="row-action" data-history-tx="${safeText(item.id)}">Storico</button> <button class="row-action row-action-danger" data-delete-tx="${safeText(item.id)}">Elimina</button></td></tr>`;
+       return `<tr><td class="tx-select-cell">${selectionCell}</td><td class="date-cell">${formatDate(item.date)}</td><td class="name-cell"><span class="name-primary"><strong>${primaryLabel}</strong>${safeText(primaryText)}</span>${causaleRow}</td><td class="amount-cell ${displayAmount >= 0 ? 'amount-in' : 'amount-out'}">${currencyFormatter(displayCurrency).format(displayAmount ?? item.amount)}</td><td><span class="name-secondary">${safeText(accountPathAt(accountById(item.bankAccountId), item.date))}</span></td><td>${accountCell}</td><td class="postit-cell">${postItCell}</td><td><span class="confidence ${confidenceClass}">${confidenceLabel}</span></td><td><span class="status-chip ${item.counterpartSplits?.length > 1 ? 'status-confirmed' : item.status === 'confirmed' ? 'status-confirmed' : 'status-pending'}">${item.counterpartSplits?.length > 1 ? 'Suddiviso' : item.status === 'confirmed' ? 'Confermato' : 'Da rivedere'}</span></td><td class="transaction-actions">${actions} <button class="row-action" data-attachments-tx="${safeText(item.id)}">Allegati</button><span class="attachment-count-badge ${attachmentCount ? '' : 'hidden'}" aria-label="${attachmentCount} allegati">${attachmentCount}</span> <button class="row-action" data-history-tx="${safeText(item.id)}">Storico</button> <button class="row-action row-action-danger" data-delete-tx="${safeText(item.id)}">Elimina</button></td></tr>`;
     }).join('');
     $$('[data-select-tx]', body).forEach(input => input.addEventListener('change', () => {
       if (input.checked) transactionSelection.add(input.dataset.selectTx);
