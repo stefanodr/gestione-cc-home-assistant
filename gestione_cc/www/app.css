@@ -962,3 +962,9 @@ body.sidebar-collapsed .local-card{justify-content:center;padding:11px 7px}
 .postit-search-option:hover{background:#f2f7f5}
 .postit-search-option input{width:15px;min-width:15px;height:15px;margin:0;accent-color:var(--teal)}
 .postit-search-empty{display:block;padding:9px;color:#879590;font-size:11px}
+
+
+/* Registro movimenti: badge conteggio allegati centrato tra Allegati e Storico. */
+.transaction-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;white-space:nowrap}
+.attachment-count-badge{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:21px;height:21px;padding:0 6px;border-radius:999px;background:#d56b5b;color:#fff;font-size:10px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;box-shadow:0 1px 3px rgba(80,35,28,.16)}
+.attachment-count-badge.hidden{display:none!important}
