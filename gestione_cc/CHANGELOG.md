@@ -1,3 +1,13 @@
+## [2.1.53] - 2027-01-01
+
+### Correzioni
+- Smartphone: il selettore del conto liquido mostra tutti i conti liquidi configurati anche all'inizio del mese o dell'anno, senza richiedere movimenti nel periodo.
+- Mantiene la selezione del conto anche quando non ci sono movimenti nel periodo.
+
+### Fixes
+- Smartphone: the liquid account selector lists all configured liquid accounts at the start of a month or year, even without transactions in the selected period.
+- Retains the selected account when the period has no transactions.
+
 ## [2.1.52] - 2026-12-06
 
 ### Correzioni e miglioramenti
