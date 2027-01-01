@@ -23,10 +23,8 @@
  function renderMobileAccountPicker(range=periodRange()){
   const picker=$('mobileBalanceAccount');
   if(!picker)return;
-  const activeAccountIds=new Set(state.transactions
-   .filter(t=>t.date>=range.start&&t.date<=range.end&&t.status!=='duplicate'&&t.bankAccountId!=null)
-   .map(t=>String(t.bankAccountId)));
-  const liquid=state.accounts.filter(a=>isLiquidAccount(a)&&activeAccountIds.has(String(a.id)));
+  // Keep all liquid accounts available even at the start of a new month or year.
+  const liquid=state.accounts.filter(isLiquidAccount);
   picker.innerHTML='<option value="all">'+(isEnglish()?'All liquid accounts':'Tutti i conti liquidi')+'</option>'+liquid.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.path||a.name||'Conto')+'</option>').join('');
   if(selectedAccountId!=='all'&&!liquid.some(a=>String(a.id)===String(selectedAccountId)))selectedAccountId='all';
   picker.value=selectedAccountId;
